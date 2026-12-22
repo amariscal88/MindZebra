@@ -1,0 +1,2487 @@
+import React, { useState, useMemo } from 'react';
+import {
+  Search,
+  ArrowRight,
+  ArrowLeft,
+  ArrowUpRight,
+  X,
+  Check,
+  ChevronDown,
+  RotateCcw
+} from 'lucide-react';
+
+// --- TAXONOMY & FILTER CONSTANTS ---
+const US_STATES = [
+  { code: 'ALL', name: 'All 50 States' },
+  { code: 'AL', name: 'Alabama' }, { code: 'AK', name: 'Alaska' }, { code: 'AZ', name: 'Arizona' },
+  { code: 'AR', name: 'Arkansas' }, { code: 'CA', name: 'California' }, { code: 'CO', name: 'Colorado' },
+  { code: 'CT', name: 'Connecticut' }, { code: 'DE', name: 'Delaware' }, { code: 'DC', name: 'Washington, D.C.' },
+  { code: 'FL', name: 'Florida' }, { code: 'GA', name: 'Georgia' }, { code: 'HI', name: 'Hawaii' },
+  { code: 'ID', name: 'Idaho' }, { code: 'IL', name: 'Illinois' }, { code: 'IN', name: 'Indiana' },
+  { code: 'IA', name: 'Iowa' }, { code: 'KS', name: 'Kansas' }, { code: 'KY', name: 'Kentucky' },
+  { code: 'LA', name: 'Louisiana' }, { code: 'ME', name: 'Maine' }, { code: 'MD', name: 'Maryland' },
+  { code: 'MA', name: 'Massachusetts' }, { code: 'MI', name: 'Michigan' }, { code: 'MN', name: 'Minnesota' },
+  { code: 'MS', name: 'Mississippi' }, { code: 'MO', name: 'Missouri' }, { code: 'MT', name: 'Montana' },
+  { code: 'NE', name: 'Nebraska' }, { code: 'NV', name: 'Nevada' }, { code: 'NH', name: 'New Hampshire' },
+  { code: 'NJ', name: 'New Jersey' }, { code: 'NM', name: 'New Mexico' }, { code: 'NY', name: 'New York' },
+  { code: 'NC', name: 'North Carolina' }, { code: 'ND', name: 'North Dakota' }, { code: 'OH', name: 'Ohio' },
+  { code: 'OK', name: 'Oklahoma' }, { code: 'OR', name: 'Oregon' }, { code: 'PA', name: 'Pennsylvania' },
+  { code: 'RI', name: 'Rhode Island' }, { code: 'SC', name: 'South Carolina' }, { code: 'SD', name: 'South Dakota' },
+  { code: 'TN', name: 'Tennessee' }, { code: 'TX', name: 'Texas' }, { code: 'UT', name: 'Utah' },
+  { code: 'VT', name: 'Vermont' }, { code: 'VA', name: 'Virginia' }, { code: 'WA', name: 'Washington' },
+  { code: 'WV', name: 'West Virginia' }, { code: 'WI', name: 'Wisconsin' }, { code: 'WY', name: 'Wyoming' }
+];
+
+const QUICK_STATES = ['TX', 'CA', 'NY', 'FL', 'IL', 'PA', 'OH', 'MA', 'VA', 'NC', 'GA', 'WA'];
+
+const AGE_OPTIONS = [
+  { id: 'child', label: 'Child (under 13)', desc: 'Elementary & early childhood behavioral care' },
+  { id: 'teen', label: 'Teen (13–17)', desc: 'Adolescent therapy, psychiatry, OCD or Virtual IOP' },
+  { id: 'young_adult', label: 'Young Adult (18–25)', desc: 'College-age, transition to adulthood & specialty care' },
+  { id: 'adult', label: 'Adult (26–64)', desc: 'Individual talk therapy, psychiatry, or specialty teams' },
+  { id: 'older_adult', label: 'Older Adult (65+)', desc: 'Senior mental health with Medicare & commercial coverage' },
+  { id: 'couples_family', label: 'Couples / Family', desc: 'Relationship counseling, parenting & family sessions' }
+];
+
+const NEED_OPTIONS = [
+  { id: 'general', label: 'General anxiety & depression', desc: 'Ongoing talk therapy, stress, grief, or life transitions' },
+  { id: 'ocd', label: 'OCD or severe anxiety', desc: 'Structured Exposure & Response Prevention (ERP) & anxiety teams' },
+  { id: 'eating_disorders', label: 'Eating disorders', desc: 'Family-Based Treatment (FBT), dietitian & medical care' },
+  { id: 'medication', label: 'Medication / Psychiatry', desc: 'Diagnostic psychiatric evaluations & prescription management' },
+  { id: 'iop', label: 'Intensive support / Virtual IOP', desc: '9–12 hrs/week structured group + 1:1 therapy when weekly isn’t enough' },
+  { id: 'family_child', label: 'Family & early childhood', desc: 'Parent-child sessions, tantrums, school challenges & coaching' },
+  { id: 'substance_use', label: 'Substance use recovery', desc: 'Addiction medicine, dual-diagnosis & recovery counseling' }
+];
+
+const INSURANCE_OPTIONS = [
+  { id: 'ANY', label: 'Any / Not sure yet' },
+  { id: 'Blue Cross Blue Shield', label: 'Blue Cross Blue Shield' },
+  { id: 'Aetna', label: 'Aetna' },
+  { id: 'UnitedHealthcare / Optum', label: 'UnitedHealthcare / Optum' },
+  { id: 'Cigna', label: 'Cigna' },
+  { id: 'Anthem', label: 'Anthem' },
+  { id: 'Humana', label: 'Humana' },
+  { id: 'Medicaid', label: 'Medicaid' },
+  { id: 'Medicare', label: 'Medicare' },
+  { id: 'TRICARE', label: 'TRICARE' },
+  { id: 'Self-Pay', label: 'Paying out of pocket' }
+];
+
+// --- CURATED 18-PROVIDER U.S. TELEHEALTH CATALOG (READ-ONLY) ---
+const PUBLISHED_PROVIDERS = [
+  {
+    id: 'instride',
+    isPublished: true,
+    name: 'InStride Health',
+    initials: 'IH',
+    domain: 'instride.health',
+    url: 'https://www.instride.health',
+    ageLabel: 'Ages 7–22',
+    specialtyLabel: 'Pediatric OCD & severe anxiety',
+    verifiedDate: 'Dec 2026',
+    ages: ['child', 'teen', 'young_adult'],
+    states: ['MA', 'NY', 'NJ', 'CT', 'PA', 'VA', 'MD', 'DC', 'FL', 'TX', 'IL', 'OH', 'NH', 'ME', 'RI', 'NC', 'GA', 'MI', 'WI', 'MN'],
+    stateSummary: 'Available in 20 states (incl. TX, NY, MA, FL, PA, IL, OH, VA, NJ)',
+    needs: ['ocd', 'iop', 'family_child'],
+    careTeamRoles: ['Therapist', 'Exposure Coach', 'Psychiatrist'],
+    hasPsychiatrist: true,
+    hasCoach: true,
+    waitTime: '1–2 weeks to start',
+    formatShort: 'Weekly video therapy + daily exposure coaching',
+    carriers: ['Blue Cross Blue Shield', 'Aetna', 'UnitedHealthcare / Optum', 'Cigna', 'Anthem', 'Self-Pay'],
+    typicalCost: 'In-network specialist copay or coinsurance',
+    outOfPocketReality: 'Billed through commercial medical/behavioral benefits; no separate monthly membership fee.',
+    whyChoose: 'Built by McLean Hospital clinicians for kids and young adults whose OCD or severe anxiety hasn’t responded to standard once-a-week talk therapy.',
+    goodToKnow: 'Dedicated exclusively to moderate-to-severe pediatric anxiety and OCD; active parent participation is part of treatment.'
+  },
+  {
+    id: 'bend',
+    isPublished: true,
+    name: 'Bend Health',
+    initials: 'BH',
+    domain: 'bendhealth.com',
+    url: 'https://www.bendhealth.com',
+    ageLabel: 'Ages 1–25',
+    specialtyLabel: 'Kids, teens & young adults',
+    verifiedDate: 'Dec 2026',
+    ages: ['child', 'teen', 'young_adult', 'couples_family'],
+    states: 'ALL',
+    stateSummary: 'All 50 states (coaching nationwide; therapy & psychiatry vary by state plan)',
+    needs: ['family_child', 'general', 'medication'],
+    careTeamRoles: ['Coach', 'Therapist', 'Psychiatrist'],
+    hasPsychiatrist: true,
+    hasCoach: true,
+    waitTime: '3–7 days to start',
+    formatShort: '2–4x/month live video + caregiver messaging',
+    carriers: ['Blue Cross Blue Shield', 'Aetna', 'UnitedHealthcare / Optum', 'Cigna', 'Anthem', 'Self-Pay'],
+    typicalCost: 'Standard copay with insurance, or flat monthly self-pay',
+    outOfPocketReality: 'Covered by major commercial plans and employer benefits; missed-session fees apply under 24 hours.',
+    whyChoose: 'Brings behavioral coaching, licensed child therapy, and pediatric psychiatry under one shared family care plan.',
+    goodToKnow: 'A parent or caregiver is required to join check-ins and coaching sessions for children and teens under 18.'
+  },
+  {
+    id: 'equip',
+    isPublished: true,
+    name: 'Equip',
+    initials: 'EQ',
+    domain: 'equip.health',
+    url: 'https://equip.health',
+    ageLabel: 'All ages',
+    specialtyLabel: 'Eating disorder treatment (FBT)',
+    verifiedDate: 'Dec 2026',
+    ages: ['child', 'teen', 'young_adult', 'adult', 'couples_family'],
+    states: 'ALL',
+    stateSummary: 'All 50 states + D.C.',
+    needs: ['eating_disorders'],
+    careTeamRoles: ['Therapist', 'Dietitian', 'Physician', 'Family & Peer Mentors'],
+    hasPsychiatrist: true,
+    hasCoach: true,
+    waitTime: '1–2 weeks to intake',
+    formatShort: 'Multiple weekly team visits + ongoing messaging',
+    carriers: ['Blue Cross Blue Shield', 'Aetna', 'UnitedHealthcare / Optum', 'Cigna', 'Anthem', 'Medicaid', 'Self-Pay'],
+    typicalCost: 'In-network copay or deductible across 25+ commercial & Medicaid plans',
+    outOfPocketReality: 'Routine medical labs (vititals/bloodwork) are completed locally and billed separately under your medical plan.',
+    whyChoose: 'Replaces disruptive residential eating disorder stays with an evidence-based 5-person clinical and lived-experience team at home.',
+    goodToKnow: 'Treats eating disorders exclusively (anorexia, bulimia, binge eating, ARFID); not intended for general mental health.'
+  },
+  {
+    id: 'brave',
+    isPublished: true,
+    name: 'Brave Health',
+    initials: 'BV',
+    domain: 'bebravehealth.com',
+    url: 'https://www.bebravehealth.com',
+    ageLabel: 'Ages 13+',
+    specialtyLabel: 'Medicaid & Medicare therapy & psychiatry',
+    verifiedDate: 'Dec 2026',
+    ages: ['teen', 'young_adult', 'adult', 'older_adult'],
+    states: ['FL', 'TX', 'OH', 'NY', 'NC', 'GA', 'MI', 'IN', 'TN', 'LA', 'IL', 'PA', 'NJ', 'MO', 'KS', 'IA', 'NM', 'ME', 'WA', 'MD'],
+    stateSummary: 'Available in 20+ states (incl. FL, TX, OH, NY, NC, GA, MI, IN, PA, IL)',
+    needs: ['general', 'medication', 'substance_use'],
+    careTeamRoles: ['Therapist', 'Psychiatrist', 'Group Support'],
+    hasPsychiatrist: true,
+    hasCoach: false,
+    waitTime: '5–7 days to start',
+    formatShort: 'Weekly or biweekly 1:1 video + optional skill groups',
+    carriers: ['Medicaid', 'Medicare', 'Blue Cross Blue Shield', 'Aetna', 'UnitedHealthcare / Optum', 'Cigna', 'Anthem'],
+    typicalCost: '$0 copay on most state Medicaid plans; standard Medicare/commercial copay',
+    outOfPocketReality: 'No subscription fees; built specifically around state Medicaid Managed Care Organizations (MCOs) and Medicare.',
+    whyChoose: 'One of the most accessible virtual clinics accepting Medicaid and Medicare for both therapy and psychiatric prescribing.',
+    goodToKnow: 'Exact Medicaid coverage depends on your county’s specific Managed Care plan; guardian consent required for teens 13–17.'
+  },
+  {
+    id: 'talkspace',
+    isPublished: true,
+    name: 'Talkspace',
+    initials: 'TS',
+    domain: 'talkspace.com',
+    url: 'https://www.talkspace.com',
+    ageLabel: 'Ages 13+ & Couples',
+    specialtyLabel: 'Messaging + live video therapy & psychiatry',
+    verifiedDate: 'Dec 2026',
+    ages: ['teen', 'young_adult', 'adult', 'older_adult', 'couples_family'],
+    states: 'ALL',
+    stateSummary: 'All 50 states + D.C.',
+    needs: ['general', 'medication'],
+    careTeamRoles: ['Therapist', 'Psychiatrist'],
+    hasPsychiatrist: true,
+    hasCoach: false,
+    waitTime: '1–3 days to match',
+    formatShort: 'Async text/audio messaging + scheduled live video',
+    carriers: ['Aetna', 'Cigna', 'UnitedHealthcare / Optum', 'Blue Cross Blue Shield', 'TRICARE', 'Medicare', 'Self-Pay'],
+    typicalCost: '$0–$30 avg copay with insurance; $69–$109/wk self-pay',
+    outOfPocketReality: 'Cash-pay plans auto-renew monthly; psychiatric visits are billed per appointment separately from therapy plans.',
+    whyChoose: 'Ideal if you want to send text or voice notes to your therapist throughout the week in addition to live video sessions.',
+    goodToKnow: 'Online prescribers on Talkspace cannot prescribe controlled substances such as ADHD stimulants or benzodiazepines.'
+  },
+  {
+    id: 'littleotter',
+    isPublished: true,
+    name: 'Little Otter',
+    initials: 'LO',
+    domain: 'littleotterhealth.com',
+    url: 'https://www.littleotterhealth.com',
+    ageLabel: 'Ages 0–14 & Parents',
+    specialtyLabel: 'Early childhood & family mental health',
+    verifiedDate: 'Dec 2026',
+    ages: ['child', 'teen', 'couples_family'],
+    states: ['CA', 'CO', 'FL', 'GA', 'IL', 'MD', 'MN', 'NC', 'NJ', 'NY', 'PA', 'TX', 'UT', 'VA', 'WA', 'DC'],
+    stateSummary: 'Available in 16 states (incl. CA, TX, NY, FL, IL, CO, NC, VA, WA, PA)',
+    needs: ['family_child', 'general', 'medication'],
+    careTeamRoles: ['Child Therapist', 'Caregiver Specialist', 'Psychiatrist'],
+    hasPsychiatrist: true,
+    hasCoach: true,
+    waitTime: '5–10 days to start',
+    formatShort: 'Weekly parent-child video sessions + parent coaching',
+    carriers: ['Blue Cross Blue Shield', 'Aetna', 'Cigna', 'UnitedHealthcare / Optum', 'Anthem', 'Medicaid', 'Self-Pay'],
+    typicalCost: 'In-network copay in covered states, or per-session self-pay',
+    outOfPocketReality: 'Billed per clinical session with no ongoing subscription lock-in.',
+    whyChoose: 'Purpose-built by pediatric psychiatrist Dr. Helen Egger for toddlers, young children (0–14), and their parents.',
+    goodToKnow: 'Designed specifically for children under 15 and their caregivers; currently operates in 16 states.'
+  },
+  {
+    id: 'backpack',
+    isPublished: true,
+    name: 'Backpack Healthcare',
+    initials: 'BP',
+    domain: 'hellobackpack.com',
+    url: 'https://hellobackpack.com',
+    ageLabel: 'Ages 5–25 & Families',
+    specialtyLabel: 'Pediatric & Medicaid-friendly care',
+    verifiedDate: 'Dec 2026',
+    ages: ['child', 'teen', 'young_adult', 'couples_family'],
+    states: ['MD', 'VA', 'GA', 'FL', 'TX', 'NC', 'DC'],
+    stateSummary: 'Available in MD, VA, GA, FL, TX, NC & D.C.',
+    needs: ['family_child', 'general', 'medication'],
+    careTeamRoles: ['Therapist', 'Care Coach', 'Psychiatric Provider'],
+    hasPsychiatrist: true,
+    hasCoach: true,
+    waitTime: '3–7 days to start',
+    formatShort: 'Weekly live video therapy + family check-ins',
+    carriers: ['Medicaid', 'Aetna', 'Blue Cross Blue Shield', 'UnitedHealthcare / Optum', 'Cigna', 'Anthem', 'Self-Pay'],
+    typicalCost: '$0 copay on most accepted Medicaid plans; standard commercial copay',
+    outOfPocketReality: 'Broad Medicaid Managed Care acceptance in operating states with zero platform membership fees.',
+    whyChoose: 'Culturally responsive youth and family clinicians with strong Medicaid coverage so families don’t wait months for pediatric care.',
+    goodToKnow: 'Currently licensed in 7 East Coast and Southern jurisdictions (MD, VA, GA, FL, TX, NC, and D.C.).'
+  },
+  {
+    id: 'nocd',
+    isPublished: true,
+    name: 'NOCD',
+    initials: 'NO',
+    domain: 'treatmyocd.com',
+    url: 'https://www.treatmyocd.com',
+    ageLabel: 'Ages 5+',
+    specialtyLabel: 'Specialized ERP therapy for OCD',
+    verifiedDate: 'Dec 2026',
+    ages: ['child', 'teen', 'young_adult', 'adult', 'older_adult'],
+    states: 'ALL',
+    stateSummary: 'All 50 states + D.C.',
+    needs: ['ocd'],
+    careTeamRoles: ['ERP Specialist Therapist'],
+    hasPsychiatrist: false,
+    hasCoach: false,
+    waitTime: '3–7 days to start',
+    formatShort: 'Twice-weekly 60-min video ERP at start, stepping to weekly',
+    carriers: ['Blue Cross Blue Shield', 'Aetna', 'UnitedHealthcare / Optum', 'Cigna', 'Anthem', 'Humana', 'Medicare', 'Self-Pay'],
+    typicalCost: 'Standard outpatient therapy copay ($0–$50 typical)',
+    outOfPocketReality: 'Self-pay runs ~$170–$210 per session without insurance; includes free between-session app tools and peer groups.',
+    whyChoose: 'Every therapist is specifically trained in Exposure and Response Prevention (ERP)—the clinical gold standard for OCD.',
+    goodToKnow: 'Focused strictly on OCD, tics, and BFRBs; does not employ in-house psychiatrists for medication prescribing.'
+  },
+  {
+    id: 'charlie',
+    isPublished: true,
+    name: 'Charlie Health',
+    initials: 'CH',
+    domain: 'charliehealth.com',
+    url: 'https://www.charliehealth.com',
+    ageLabel: 'Ages 11–35+',
+    specialtyLabel: 'Virtual Intensive Outpatient Program (IOP)',
+    verifiedDate: 'Dec 2026',
+    ages: ['child', 'teen', 'young_adult', 'adult'],
+    states: [
+      'AZ', 'CA', 'CO', 'CT', 'DE', 'FL', 'GA', 'ID', 'IL', 'IN', 'IA', 'KY', 'LA', 'ME', 'MD',
+      'MA', 'MI', 'MN', 'MO', 'MT', 'NV', 'NH', 'NJ', 'NM', 'NY', 'NC', 'ND', 'OH', 'OR', 'PA',
+      'SC', 'SD', 'TN', 'TX', 'UT', 'VA', 'WA', 'WI', 'WY'
+    ],
+    stateSummary: 'Available in 39 states (incl. TX, CA, NY, FL, IL, PA, OH, MA, VA, WA)',
+    needs: ['iop', 'ocd', 'substance_use', 'general'],
+    careTeamRoles: ['Individual Therapist', 'Group Facilitator', 'Psychiatrist'],
+    hasPsychiatrist: true,
+    hasCoach: false,
+    waitTime: '24–72 hours to intake',
+    formatShort: '9–12 hrs/week (3x/wk peer groups + 1:1 + family therapy)',
+    carriers: ['Blue Cross Blue Shield', 'Aetna', 'UnitedHealthcare / Optum', 'Cigna', 'Anthem', 'Medicaid', 'TRICARE', 'Self-Pay'],
+    typicalCost: 'Covered under Intensive Outpatient (IOP) insurance benefit; $0 on covered Medicaid',
+    outOfPocketReality: 'Billed as an IOP program rather than standard office-visit copays, so deductible/coinsurance rules on your plan apply.',
+    whyChoose: 'Designed for teens and young adults stepping down from hospital care or needing far more support than one hour a week.',
+    goodToKnow: 'Requires a ~9–12 hour weekly commitment over roughly 9–12 weeks; not intended for casual monthly check-ins.'
+  },
+  {
+    id: 'grow',
+    isPublished: true,
+    name: 'Grow Therapy',
+    initials: 'GT',
+    domain: 'growtherapy.com',
+    url: 'https://growtherapy.com',
+    ageLabel: 'Ages 6+, Adults & Couples',
+    specialtyLabel: 'In-network therapist & prescriber marketplace',
+    verifiedDate: 'Dec 2026',
+    ages: ['child', 'teen', 'young_adult', 'adult', 'older_adult', 'couples_family'],
+    states: 'ALL',
+    stateSummary: 'All 50 states + D.C.',
+    needs: ['general', 'medication', 'ocd', 'family_child'],
+    careTeamRoles: ['Independent Therapist or Psychiatrist'],
+    hasPsychiatrist: true,
+    hasCoach: false,
+    waitTime: '2–4 days to start',
+    formatShort: 'Weekly or biweekly 45–60 min video (some local in-person)',
+    carriers: ['Blue Cross Blue Shield', 'Aetna', 'UnitedHealthcare / Optum', 'Cigna', 'Anthem', 'Humana', 'Medicaid', 'Medicare', 'Self-Pay'],
+    typicalCost: '$0–$35 avg copay with insurance; no membership fee',
+    outOfPocketReality: 'Pay per session only ($75–$220 cash without insurance); late cancellations under 24 hours incur provider fees.',
+    whyChoose: 'Lets you browse profiles, specialties, and real-time calendars to hand-pick an in-network therapist or prescriber.',
+    goodToKnow: 'Clinicians operate independent practices rather than working together as a single shared clinical team.'
+  },
+  {
+    id: 'headway',
+    isPublished: true,
+    name: 'Headway',
+    initials: 'HW',
+    domain: 'headway.co',
+    url: 'https://headway.co',
+    ageLabel: 'Ages 6+ & Adults',
+    specialtyLabel: 'In-network independent therapists & psychiatrists',
+    verifiedDate: 'Dec 2026',
+    ages: ['child', 'teen', 'young_adult', 'adult', 'older_adult', 'couples_family'],
+    states: 'ALL',
+    stateSummary: 'All 50 states + D.C.',
+    needs: ['general', 'medication', 'ocd'],
+    careTeamRoles: ['Independent Therapist or Psychiatrist'],
+    hasPsychiatrist: true,
+    hasCoach: false,
+    waitTime: '2–5 days to start',
+    formatShort: 'Weekly or biweekly 1:1 video (select in-person)',
+    carriers: ['Blue Cross Blue Shield', 'Aetna', 'UnitedHealthcare / Optum', 'Cigna', 'Anthem', 'Medicaid', 'Self-Pay'],
+    typicalCost: 'Exact plan copay shown upfront ($0–$50 typical); zero fees',
+    outOfPocketReality: 'Instant insurance lookup verifies your exact dollar copay before you book your first session.',
+    whyChoose: 'Removes insurance billing guesswork across 30,000+ private-practice therapists and psychiatric prescribers nationwide.',
+    goodToKnow: 'Marketplace of solo clinicians—if you book both a therapist and prescriber, they do not share an automatic team chart.'
+  },
+  {
+    id: 'rula',
+    isPublished: true,
+    name: 'Rula',
+    initials: 'RU',
+    domain: 'rula.com',
+    url: 'https://www.rula.com',
+    ageLabel: 'Ages 5+ & Couples',
+    specialtyLabel: 'Fast-matching in-network therapy & psychiatry',
+    verifiedDate: 'Dec 2026',
+    ages: ['child', 'teen', 'young_adult', 'adult', 'older_adult', 'couples_family'],
+    states: 'ALL',
+    stateSummary: 'All 50 states + D.C.',
+    needs: ['general', 'medication', 'family_child'],
+    careTeamRoles: ['Therapist', 'Psychiatric Provider'],
+    hasPsychiatrist: true,
+    hasCoach: false,
+    waitTime: 'Next-day visits common',
+    formatShort: 'Weekly 45–60 min 1:1 live video sessions',
+    carriers: ['Blue Cross Blue Shield', 'Aetna', 'Anthem', 'Cigna', 'UnitedHealthcare / Optum', 'Medicare', 'Self-Pay'],
+    typicalCost: '~$15 avg copay with commercial insurance; no subscription',
+    outOfPocketReality: '~$150/session cash rate without insurance; strict $99 fee for cancellations with less than 24 hours notice.',
+    whyChoose: 'Fast guided matching with next-day video appointments across most major commercial plans and Medicare Advantage.',
+    goodToKnow: 'Focused on scheduled live video visits rather than ongoing daily text messaging.'
+  },
+  {
+    id: 'brightside',
+    isPublished: true,
+    name: 'Brightside Health',
+    initials: 'BS',
+    domain: 'brightside.com',
+    url: 'https://www.brightside.com',
+    ageLabel: 'Ages 13+',
+    specialtyLabel: 'Structured anxiety, depression & mood care',
+    verifiedDate: 'Dec 2026',
+    ages: ['teen', 'young_adult', 'adult', 'older_adult'],
+    states: 'ALL',
+    stateSummary: 'All 50 states + D.C.',
+    needs: ['general', 'medication', 'iop'],
+    careTeamRoles: ['Therapist', 'Psychiatrist'],
+    hasPsychiatrist: true,
+    hasCoach: false,
+    waitTime: '24–48 hours to start',
+    formatShort: 'Live video visits + provider messaging + symptom tracking',
+    carriers: ['Blue Cross Blue Shield', 'Aetna', 'Cigna', 'UnitedHealthcare / Optum', 'Anthem', 'Medicare', 'Medicaid', 'Self-Pay'],
+    typicalCost: 'Standard copay with insurance; $95–$349/mo if self-pay',
+    outOfPocketReality: 'Accepts Traditional Medicare and select Medicaid plans; self-pay tiers bill as a monthly membership.',
+    whyChoose: 'Fast 48-hour access to combined medication and CBT therapy, plus a dedicated Crisis Care track for elevated suicide risk.',
+    goodToKnow: 'Prescribers do not prescribe controlled substances such as stimulant ADHD medications (Adderall/Ritalin) or Xanax.'
+  },
+  {
+    id: 'talkiatry',
+    isPublished: true,
+    name: 'Talkiatry',
+    initials: 'TK',
+    domain: 'talkiatry.com',
+    url: 'https://www.talkiatry.com',
+    ageLabel: 'Ages 5+',
+    specialtyLabel: 'In-network psychiatric evaluations & medication',
+    verifiedDate: 'Dec 2026',
+    ages: ['child', 'teen', 'young_adult', 'adult', 'older_adult'],
+    states: [
+      'AL', 'AZ', 'AR', 'CA', 'CO', 'CT', 'DC', 'FL', 'GA', 'HI', 'IL', 'IN', 'IA', 'KS', 'KY',
+      'LA', 'ME', 'MD', 'MA', 'MI', 'MN', 'MO', 'MT', 'NE', 'NV', 'NH', 'NJ', 'NY', 'NC', 'OH',
+      'OK', 'OR', 'PA', 'RI', 'SC', 'TN', 'TX', 'UT', 'VA', 'WA', 'WV', 'WI', 'WY'
+    ],
+    stateSummary: 'Available in 43 states + D.C.',
+    needs: ['medication', 'general', 'ocd'],
+    careTeamRoles: ['Board-Certified Psychiatrist'],
+    hasPsychiatrist: true,
+    hasCoach: false,
+    waitTime: '5–10 days to MD intake',
+    formatShort: '60-min initial MD evaluation + 30-min med follow-ups',
+    carriers: ['Blue Cross Blue Shield', 'Aetna', 'Cigna', 'UnitedHealthcare / Optum', 'Anthem', 'Humana', 'Medicare'],
+    typicalCost: 'In-network specialist copay (insurance required)',
+    outOfPocketReality: 'Does not offer a general cash-pay option in most states—you must hold an accepted in-network insurance plan.',
+    whyChoose: 'Staffed by 300+ full-time MD/DO psychiatrists providing unhurried 60-minute diagnostic evaluations (including ADHD).',
+    goodToKnow: 'Psychiatry-first medical practice; talk therapy is only available as an internal add-on after seeing a psychiatrist.'
+  },
+  {
+    id: 'sondermind',
+    isPublished: true,
+    name: 'SonderMind',
+    initials: 'SM',
+    domain: 'sondermind.com',
+    url: 'https://www.sondermind.com',
+    ageLabel: 'Ages 6+, Adults & Couples',
+    specialtyLabel: 'Matched therapy & psychiatry',
+    verifiedDate: 'Dec 2026',
+    ages: ['child', 'teen', 'young_adult', 'adult', 'older_adult', 'couples_family'],
+    states: [
+      'AL', 'AZ', 'AR', 'CA', 'CO', 'CT', 'DC', 'FL', 'GA', 'HI', 'ID', 'IL', 'IN', 'IA', 'KS', 'KY',
+      'LA', 'ME', 'MD', 'MA', 'MI', 'MN', 'MS', 'MO', 'MT', 'NE', 'NV', 'NH', 'NJ', 'NM', 'NY', 'NC',
+      'OH', 'OK', 'OR', 'PA', 'SC', 'TN', 'TX', 'UT', 'VA', 'WA', 'WV', 'WI', 'WY'
+    ],
+    stateSummary: 'Available in 45 states + D.C. (psychiatry in 25+ states)',
+    needs: ['general', 'medication', 'family_child'],
+    careTeamRoles: ['Therapist', 'Psychiatric Provider'],
+    hasPsychiatrist: true,
+    hasCoach: false,
+    waitTime: '2–5 days to match',
+    formatShort: 'Weekly or biweekly video or local in-person office visits',
+    carriers: ['Blue Cross Blue Shield', 'Aetna', 'Cigna', 'UnitedHealthcare / Optum', 'Anthem', 'Medicare', 'TRICARE', 'Self-Pay'],
+    typicalCost: 'In-network copay; pay-per-session with no subscription',
+    outOfPocketReality: 'Strong VA/TRICARE and Medicare acceptance alongside commercial plans.',
+    whyChoose: 'Pairs guided clinician matching with the flexibility to meet online or switch to a local in-person office.',
+    goodToKnow: 'Psychiatry availability and local in-person clinician density vary by metro area.'
+  },
+  {
+    id: 'thriveworks',
+    isPublished: true,
+    name: 'Thriveworks',
+    initials: 'TW',
+    domain: 'thriveworks.com',
+    url: 'https://thriveworks.com',
+    ageLabel: 'Ages 6+, Adults & Couples',
+    specialtyLabel: 'Virtual & hybrid clinic therapy and psychiatry',
+    verifiedDate: 'Dec 2026',
+    ages: ['child', 'teen', 'young_adult', 'adult', 'older_adult', 'couples_family'],
+    states: 'ALL',
+    stateSummary: '49 states + D.C. (virtual + 300+ physical clinics)',
+    needs: ['general', 'medication', 'family_child'],
+    careTeamRoles: ['Therapist', 'Psychiatric Provider'],
+    hasPsychiatrist: true,
+    hasCoach: false,
+    waitTime: '2–5 days to start',
+    formatShort: 'Weekly or biweekly video or brick-and-mortar clinic visits',
+    carriers: ['Blue Cross Blue Shield', 'Aetna', 'Cigna', 'UnitedHealthcare / Optum', 'Anthem', 'Humana', 'Medicare', 'Self-Pay'],
+    typicalCost: 'In-network copay across 95%+ major commercial plans',
+    outOfPocketReality: 'Self-pay runs ~$140–$200/visit; enforces a strict cancellation window with $99–$135 missed-visit fees.',
+    whyChoose: 'Combines nationwide evening/weekend teletherapy with 300+ physical neighborhood clinics if you ever prefer in-person care.',
+    goodToKnow: 'Review appointment cancellation windows carefully during intake to avoid late-reschedule fees.'
+  },
+  {
+    id: 'bicycle',
+    isPublished: true,
+    name: 'Bicycle Health',
+    initials: 'BC',
+    domain: 'bicyclehealth.com',
+    url: 'https://www.bicyclehealth.com',
+    ageLabel: 'Ages 18+',
+    specialtyLabel: 'Virtual opioid use disorder treatment (MAT)',
+    verifiedDate: 'Dec 2026',
+    ages: ['young_adult', 'adult', 'older_adult'],
+    states: [
+      'AL', 'AZ', 'CA', 'CO', 'CT', 'FL', 'GA', 'IA', 'IL', 'IN', 'KY', 'MA', 'MD', 'ME', 'MI',
+      'MN', 'MO', 'MT', 'NC', 'ND', 'NE', 'NH', 'NM', 'NV', 'NY', 'OH', 'OK', 'OR', 'PA', 'SC',
+      'SD', 'TN', 'TX', 'VA', 'WA', 'WI', 'WV', 'WY'
+    ],
+    stateSummary: 'Available in 38+ states (incl. TX, CA, FL, NY, PA, OH, IL, VA, WA)',
+    needs: ['substance_use'],
+    careTeamRoles: ['Addiction Medical Provider', 'Behavioral Therapist', 'Care Coordinator'],
+    hasPsychiatrist: true,
+    hasCoach: true,
+    waitTime: 'Same-day or next-day enrollment',
+    formatShort: 'Same-day Suboxone/MAT care + recovery therapy & support groups',
+    carriers: ['Blue Cross Blue Shield', 'Aetna', 'UnitedHealthcare / Optum', 'Cigna', 'Anthem', 'Medicaid', 'Medicare', 'Self-Pay'],
+    typicalCost: 'In-network copay ($0 on many Medicaid plans) or ~$199/mo self-pay',
+    outOfPocketReality: 'Flat $199/month cash-pay option covers unlimited medical visits, clinical messaging, and support groups (pharmacy medication billed separately).',
+    whyChoose: 'Confidential, stigma-free Medication for Opioid Use Disorder (Suboxone/buprenorphine) paired with therapy from home.',
+    goodToKnow: 'Dedicated specifically to adult opioid use disorder recovery (ages 18+).'
+  },
+  {
+    id: 'betterhelp',
+    isPublished: true,
+    name: 'BetterHelp',
+    initials: 'BH',
+    domain: 'betterhelp.com',
+    url: 'https://www.betterhelp.com',
+    ageLabel: 'Ages 18+ (TeenCounseling 13–17)',
+    specialtyLabel: 'Subscription talk therapy + messaging',
+    verifiedDate: 'Dec 2026',
+    ages: ['young_adult', 'adult', 'older_adult', 'couples_family'],
+    states: 'ALL',
+    stateSummary: 'All 50 states + D.C.',
+    needs: ['general'],
+    careTeamRoles: ['Licensed Therapist'],
+    hasPsychiatrist: false,
+    hasCoach: false,
+    waitTime: '24–48 hours to match',
+    formatShort: 'Weekly 30–45 min live video/phone + unlimited messaging',
+    carriers: ['Self-Pay'],
+    typicalCost: '$70–$100/week billed every 4 weeks ($280–$400/mo)',
+    outOfPocketReality: 'Out-of-network cash subscription only (HSA/FSA cards accepted and financial aid discounts available).',
+    whyChoose: 'Fast matching, phone/video/chat flexibility, and instant 1-click therapist switching if you are paying out of pocket.',
+    goodToKnow: 'Does not accept health insurance directly and offers no psychiatric medication prescribing.'
+  }
+];
+
+const FAQ_ITEMS = [
+  {
+    q: 'Does MindZebra collect or sell my health information?',
+    a: 'No. Every filter on MindZebra runs locally inside your browser. We never ask for your name, email address, phone number, date of birth, or insurance member ID, and we run zero third-party ad pixels on clinical condition filters.'
+  },
+  {
+    q: 'Why might a provider take my insurance in Texas, but not in Illinois?',
+    a: 'Mental health credentialing happens state by state. Major carriers like Blue Cross Blue Shield and Medicaid operate independent regional networks, meaning a clinic can be in-network with BCBSTX while out-of-network in a neighboring state. Always verify your exact plan ID on the provider’s booking page.'
+  },
+  {
+    q: 'What is the difference between a therapist marketplace and an integrated care team?',
+    a: 'Marketplaces like Headway, Grow Therapy, and Rula connect you 1-on-1 with independent private-practice therapists or prescribers who take your insurance. Integrated clinics like Equip, InStride Health, Bend Health, and Charlie Health assign a multi-person team (such as a therapist, coach or dietitian, and physician) who collaborate on a single treatment plan.'
+  },
+  {
+    q: 'How are companies added or updated on MindZebra?',
+    a: 'Consumers cannot edit listings directly. Our editorial team audits state footprints, age minimums, clinical care roles, and published payor lists on a recurring schedule. Organizations can submit verifiable network updates through the provider link in our footer.'
+  }
+];
+
+// --- MINIMAL BRAND LOGO TILE WITH CLEAN MONOGRAM FALLBACK ---
+function ProviderLogo({ provider, size = 'md' }) {
+  const [failed, setFailed] = useState(false);
+  const dims = size === 'sm' ? 'w-9 h-9 rounded-md' : 'w-11 h-11 rounded-lg';
+  const imgDims = size === 'sm' ? 'w-5 h-5' : 'w-6 h-6';
+
+  return (
+    <div
+      className={`${dims} bg-white border border-[#E6E4DD] flex items-center justify-center shrink-0 overflow-hidden select-none`}
+      title={`${provider.name}`}
+    >
+      {!failed && provider.domain ? (
+        <img
+          src={`https://www.google.com/s2/favicons?domain=${provider.domain}&sz=128`}
+          alt={`${provider.name} mark`}
+          className={`${imgDims} object-contain`}
+          loading="lazy"
+          onError={() => setFailed(true)}
+        />
+      ) : (
+        <span className="text-xs font-semibold tracking-tight text-[#111111]">
+          {provider.initials}
+        </span>
+      )}
+    </div>
+  );
+}
+
+// --- SUBTLE ARCHITECTURAL ZEBRA MARK ---
+function MindZebraMark() {
+  return (
+    <svg viewBox="0 0 32 32" className="w-8 h-8 shrink-0" fill="none" aria-hidden="true">
+      <rect width="32" height="32" rx="6" fill="#111111" />
+      <path d="M6 10.5L16 6.5L26 10.5V13.2L16 9.2L6 13.2V10.5Z" fill="#FAF9F6" />
+      <path d="M6 17L16 13L26 17V19.7L16 15.7L6 19.7V17Z" fill="#FAF9F6" />
+      <path d="M6 23.5L16 19.5L26 23.5V26.2L16 22.2L6 26.2V23.5Z" fill="#FAF9F6" />
+    </svg>
+  );
+}
+
+export default function App() {
+  const providers = useMemo(
+    () => PUBLISHED_PROVIDERS.filter((p) => p.isPublished),
+    []
+  );
+
+  // Views: 'home' | 'pathway' | 'results' | 'directory'
+  const [view, setView] = useState('home');
+  const [step, setStep] = useState(1);
+
+  // Core Pathway & Filter State (100% Client-Side, Zero PHI)
+  const [filters, setFilters] = useState({
+    age: 'teen',
+    state: 'TX',
+    need: 'general',
+    insurance: 'Blue Cross Blue Shield',
+    onlyPsychiatrist: false,
+    onlyCoach: false,
+    onlyMedicaid: false
+  });
+
+  // Directory Search State
+  const [dirSearch, setDirSearch] = useState('');
+  const [dirState, setDirState] = useState('ALL');
+  const [dirAge, setDirAge] = useState('ALL');
+  const [dirInsurance, setDirInsurance] = useState('ANY');
+
+  // Homepage quick tab
+  const [homeTab, setHomeTab] = useState('featured');
+
+  // Side-by-Side Comparison (up to 3)
+  const [compareIds, setCompareIds] = useState([]);
+  const [compareModalOpen, setCompareModalOpen] = useState(false);
+
+  // Expanded Details Drawers
+  const [expandedIds, setExpandedIds] = useState({});
+
+  // Editorial & Governance Modals
+  const [infoModal, setInfoModal] = useState(null); // 'methodology' | 'provider_submit'
+  const [reportProvider, setReportProvider] = useState(null);
+  const [openFaq, setOpenFaq] = useState(0);
+  const [noticeMessage, setNoticeMessage] = useState(null);
+
+  const triggerNotice = (msg) => {
+    setNoticeMessage(msg);
+    setTimeout(() => setNoticeMessage(null), 3200);
+  };
+
+  const toggleDetails = (id) => {
+    setExpandedIds((prev) => ({ ...prev, [id]: !prev[id] }));
+  };
+
+  const toggleCompare = (id) => {
+    if (compareIds.includes(id)) {
+      setCompareIds(compareIds.filter((item) => item !== id));
+    } else {
+      if (compareIds.length >= 3) {
+        triggerNotice('You can compare up to 3 providers side-by-side at once.');
+        return;
+      }
+      setCompareIds([...compareIds, id]);
+    }
+  };
+
+  const navigateToSection = (sectionId) => {
+    if (view !== 'home') {
+      setView('home');
+      setTimeout(() => {
+        document.getElementById(sectionId)?.scrollIntoView({ behavior: 'smooth' });
+      }, 60);
+    } else {
+      document.getElementById(sectionId)?.scrollIntoView({ behavior: 'smooth' });
+    }
+  };
+
+  // --- MATCHING & RANKING LOGIC ---
+  const rankedMatches = useMemo(() => {
+    const { age, state, need, insurance, onlyPsychiatrist, onlyCoach, onlyMedicaid } = filters;
+
+    return providers
+      .filter((p) => {
+        if (onlyPsychiatrist && !p.hasPsychiatrist) return false;
+        if (onlyCoach && !p.hasCoach) return false;
+        if (onlyMedicaid && !p.carriers.includes('Medicaid')) return false;
+        return true;
+      })
+      .map((p) => {
+        const ageOk = p.ages.includes(age);
+        const stateOk = state === 'ALL' || p.states === 'ALL' || p.states.includes(state);
+        const needOk = p.needs.includes(need);
+        const insOk = insurance === 'ANY' || p.carriers.includes(insurance);
+
+        let score = 0;
+        if (ageOk) score += 35;
+        if (stateOk) score += 35;
+        if (needOk) score += 20;
+        if (insOk) score += 20;
+
+        // Clinical relevance boosts
+        if (need === 'eating_disorders' && p.id === 'equip') score += 30;
+        if (need === 'ocd' && (p.id === 'instride' || p.id === 'nocd') && ageOk) score += 24;
+        if (need === 'iop' && p.id === 'charlie') score += 28;
+        if (need === 'substance_use' && (p.id === 'bicycle' || p.id === 'brave') && ageOk) score += 24;
+        if (need === 'family_child' && ['littleotter', 'bend', 'backpack'].includes(p.id)) score += 18;
+        if (need === 'medication' && p.id === 'talkiatry') score += 18;
+        if (insurance === 'Medicaid' && ['brave', 'backpack', 'charlie', 'bicycle', 'equip'].includes(p.id)) score += 12;
+
+        const isFullMatch = ageOk && stateOk && needOk && insOk;
+        const notes = [];
+        if (!insOk && insurance !== 'ANY') {
+          notes.push(
+            p.carriers.length === 1 && p.carriers[0] === 'Self-Pay'
+              ? 'Out-of-network (self-pay only)'
+              : `${insurance} not listed`
+          );
+        }
+        if (!needOk) {
+          notes.push(`Focuses on ${p.specialtyLabel.toLowerCase()}`);
+        }
+
+        return {
+          provider: p,
+          score,
+          isFullMatch,
+          ageOk,
+          stateOk,
+          needOk,
+          insOk,
+          notes
+        };
+      })
+      .sort((a, b) => b.score - a.score);
+  }, [providers, filters]);
+
+  const primaryMatches = rankedMatches.filter((m) => m.isFullMatch);
+  const secondaryInStateMatches = rankedMatches.filter(
+    (m) => !m.isFullMatch && m.ageOk && m.stateOk
+  );
+
+  // --- HOMEPAGE PREVIEW LIST ---
+  const homePreviewProviders = useMemo(() => {
+    if (homeTab === 'kids') {
+      return providers.filter((p) => ['instride', 'bend', 'littleotter', 'backpack', 'equip', 'charlie'].includes(p.id));
+    }
+    if (homeTab === 'specialty') {
+      return providers.filter((p) => ['equip', 'instride', 'nocd', 'charlie', 'bicycle', 'talkiatry'].includes(p.id));
+    }
+    if (homeTab === 'medicaid') {
+      return providers.filter((p) => p.carriers.includes('Medicaid'));
+    }
+    return providers.filter((p) => ['instride', 'bend', 'equip', 'talkspace', 'headway', 'talkiatry'].includes(p.id));
+  }, [providers, homeTab]);
+
+  // --- ALL 18 DIRECTORY FILTER ---
+  const directoryProviders = useMemo(() => {
+    return providers.filter((p) => {
+      const q = dirSearch.trim().toLowerCase();
+      const matchesText =
+        !q ||
+        p.name.toLowerCase().includes(q) ||
+        p.specialtyLabel.toLowerCase().includes(q) ||
+        p.careTeamRoles.some((r) => r.toLowerCase().includes(q)) ||
+        p.carriers.some((c) => c.toLowerCase().includes(q));
+      const matchesState = dirState === 'ALL' || p.states === 'ALL' || p.states.includes(dirState);
+      const matchesAge = dirAge === 'ALL' || p.ages.includes(dirAge);
+      const matchesIns = dirInsurance === 'ANY' || p.carriers.includes(dirInsurance);
+      return matchesText && matchesState && matchesAge && matchesIns;
+    });
+  }, [providers, dirSearch, dirState, dirAge, dirInsurance]);
+
+  const comparedList = useMemo(
+    () => providers.filter((p) => compareIds.includes(p.id)),
+    [providers, compareIds]
+  );
+
+  return (
+    <div className="min-h-screen bg-[#FAF9F6] text-[#111111] flex flex-col antialiased selection:bg-[#111111] selection:text-white">
+      {/* Load Authentic Editorial Serif (Newsreader) + Razor-Sharp UI Sans (Inter) */}
+      <style>{`
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Newsreader:ital,opsz,wght@0,6..72,500;0,6..72,600;1,6..72,400&display=swap');
+        .font-serif-editorial {
+          font-family: 'Newsreader', Georgia, 'Times New Roman', serif;
+          letter-spacing: -0.02em;
+        }
+        .font-sans-ui {
+          font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+        }
+        .zebra-rule {
+          height: 3px;
+          background: repeating-linear-gradient(
+            90deg,
+            #111111 0px,
+            #111111 16px,
+            transparent 16px,
+            transparent 24px
+          );
+        }
+      `}</style>
+
+      <div className="font-sans-ui flex-1 flex flex-col">
+        {/* TOP UTILITY & 988 LIFELINE STRIP */}
+        <div className="bg-[#F1EFEA] text-[#111111] border-b border-[#E6E4DD] text-xs py-2 px-4">
+          <div className="max-w-6xl mx-auto flex flex-wrap items-center justify-between gap-2">
+            <p className="text-[#334155]">
+              In immediate crisis? Call or text{' '}
+              <a
+                href="https://988lifeline.org"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="font-semibold text-[#111111] underline underline-offset-2 hover:text-[#1D4ED8]"
+              >
+                988
+              </a>{' '}
+              for the Suicide & Crisis Lifeline — free, confidential, 24/7.
+            </p>
+            <p className="hidden md:block text-[#64748B]">
+              100% private · No sign-up or personal info required
+            </p>
+          </div>
+        </div>
+
+        {/* CLEAN EDITORIAL HEADER */}
+        <header className="bg-white sticky top-0 z-30 border-b border-[#E6E4DD]">
+          <div className="max-w-6xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-4">
+            <button
+              onClick={() => {
+                setView('home');
+                window.scrollTo({ top: 0, behavior: 'smooth' });
+              }}
+              className="flex items-center gap-2.5 text-left cursor-pointer"
+            >
+              <MindZebraMark />
+              <span className="font-serif-editorial text-2xl font-semibold text-[#111111] tracking-tight leading-none">
+                MindZebra
+              </span>
+            </button>
+
+            <nav className="hidden md:flex items-center gap-7 text-sm text-[#334155]">
+              <button
+                onClick={() => {
+                  setView('results');
+                  window.scrollTo({ top: 0, behavior: 'smooth' });
+                }}
+                className={`hover:text-[#111111] transition-colors cursor-pointer ${
+                  view === 'results' ? 'text-[#111111] font-semibold' : ''
+                }`}
+              >
+                Compare Care
+              </button>
+              <button
+                onClick={() => {
+                  setView('directory');
+                  window.scrollTo({ top: 0, behavior: 'smooth' });
+                }}
+                className={`hover:text-[#111111] transition-colors cursor-pointer ${
+                  view === 'directory' ? 'text-[#111111] font-semibold' : ''
+                }`}
+              >
+                All {providers.length} Providers
+              </button>
+              <button
+                onClick={() => navigateToSection('how-models-differ')}
+                className="hover:text-[#111111] transition-colors cursor-pointer"
+              >
+                How Care Models Differ
+              </button>
+              <button
+                onClick={() => setInfoModal('methodology')}
+                className="hover:text-[#111111] transition-colors cursor-pointer"
+              >
+                Our Methodology
+              </button>
+            </nav>
+
+            <div className="flex items-center gap-3">
+              <button
+                onClick={() => {
+                  setStep(1);
+                  setView('pathway');
+                  window.scrollTo({ top: 0, behavior: 'smooth' });
+                }}
+                className="px-4 py-2 rounded-md bg-[#111111] hover:bg-[#27272A] text-white text-sm font-medium transition-colors cursor-pointer"
+              >
+                Find Matches
+              </button>
+            </div>
+          </div>
+        </header>
+
+        {/* SUBTLE TOAST NOTIFICATION */}
+        {noticeMessage && (
+          <div className="fixed top-20 right-4 z-50 bg-[#111111] text-white px-4 py-2.5 rounded-md shadow-lg text-xs font-medium">
+            {noticeMessage}
+          </div>
+        )}
+
+        {/* =================================================================== */}
+        {/* VIEW 1: HOMEPAGE — THE ZEBRA EDITORIAL QUOTE BAR & MARKETPLACE      */}
+        {/* =================================================================== */}
+        {view === 'home' && (
+          <div>
+            {/* HERO SECTION */}
+            <section className="bg-[#FAF9F6] border-b border-[#E6E4DD]">
+              <div className="max-w-6xl mx-auto px-4 sm:px-6 pt-12 pb-16 sm:pt-16 sm:pb-20">
+                <div className="max-w-3xl">
+                  <div className="w-20 zebra-rule mb-6" />
+                  <h1 className="font-serif-editorial text-4xl sm:text-6xl font-medium text-[#111111] leading-[1.06]">
+                    Compare mental health care in black and white.
+                  </h1>
+                  <p className="mt-4 text-base sm:text-lg text-[#334155] leading-relaxed max-w-2xl">
+                    See which virtual therapy, psychiatry, and specialty care teams take your insurance in your state—without filling out ten intake quizzes first.
+                  </p>
+                </div>
+
+                {/* UNIFIED INLINE QUOTE BAR */}
+                <div className="mt-8 bg-white border border-[#111111] shadow-[4px_4px_0px_#111111] rounded-lg p-3 sm:p-4">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-12 gap-3 items-end">
+                    {/* 1. Who is care for? */}
+                    <div className="lg:col-span-2 lg:border-r lg:border-[#E6E4DD] lg:pr-3">
+                      <label className="block text-[11px] font-medium text-[#64748B] mb-1">
+                        Who is care for?
+                      </label>
+                      <select
+                        value={filters.age}
+                        onChange={(e) => setFilters({ ...filters, age: e.target.value })}
+                        className="w-full py-1.5 bg-transparent text-sm font-medium text-[#111111] focus:outline-none cursor-pointer"
+                      >
+                        {AGE_OPTIONS.map((o) => (
+                          <option key={o.id} value={o.id}>
+                            {o.label}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+
+                    {/* 2. State */}
+                    <div className="lg:col-span-2 lg:border-r lg:border-[#E6E4DD] lg:pr-3">
+                      <label className="block text-[11px] font-medium text-[#64748B] mb-1">
+                        State
+                      </label>
+                      <select
+                        value={filters.state}
+                        onChange={(e) => setFilters({ ...filters, state: e.target.value })}
+                        className="w-full py-1.5 bg-transparent text-sm font-medium text-[#111111] focus:outline-none cursor-pointer"
+                      >
+                        {US_STATES.map((s) => (
+                          <option key={s.code} value={s.code}>
+                            {s.code === 'ALL' ? 'All 50 States' : s.name}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+
+                    {/* 3. Primary need */}
+                    <div className="lg:col-span-3 lg:border-r lg:border-[#E6E4DD] lg:pr-3">
+                      <label className="block text-[11px] font-medium text-[#64748B] mb-1">
+                        Primary need
+                      </label>
+                      <select
+                        value={filters.need}
+                        onChange={(e) => setFilters({ ...filters, need: e.target.value })}
+                        className="w-full py-1.5 bg-transparent text-sm font-medium text-[#111111] focus:outline-none cursor-pointer"
+                      >
+                        {NEED_OPTIONS.map((n) => (
+                          <option key={n.id} value={n.id}>
+                            {n.label}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+
+                    {/* 4. Insurance */}
+                    <div className="lg:col-span-3 lg:pr-2">
+                      <label className="block text-[11px] font-medium text-[#64748B] mb-1">
+                        Insurance
+                      </label>
+                      <select
+                        value={filters.insurance}
+                        onChange={(e) => setFilters({ ...filters, insurance: e.target.value })}
+                        className="w-full py-1.5 bg-transparent text-sm font-medium text-[#111111] focus:outline-none cursor-pointer"
+                      >
+                        {INSURANCE_OPTIONS.map((ins) => (
+                          <option key={ins.id} value={ins.id}>
+                            {ins.label}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+
+                    {/* 5. CTA */}
+                    <div className="sm:col-span-2 lg:col-span-2">
+                      <button
+                        onClick={() => {
+                          setView('results');
+                          window.scrollTo({ top: 0, behavior: 'smooth' });
+                        }}
+                        className="w-full py-2.5 px-4 rounded-md bg-[#111111] hover:bg-[#27272A] text-white text-sm font-medium inline-flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
+                      >
+                        <span>See matches</span>
+                        <ArrowRight className="w-4 h-4" />
+                      </button>
+                    </div>
+                  </div>
+                </div>
+
+                {/* MICRO-COPY & GUIDED QUESTIONNAIRE LINK */}
+                <div className="mt-4 flex flex-wrap items-center justify-between gap-3 text-xs text-[#64748B]">
+                  <span>
+                    Anonymous client-side search · We never ask for your name, email, or member ID.
+                  </span>
+                  <button
+                    onClick={() => {
+                      setStep(1);
+                      setView('pathway');
+                      window.scrollTo({ top: 0, behavior: 'smooth' });
+                    }}
+                    className="text-[#111111] font-medium underline underline-offset-4 hover:text-[#1D4ED8] cursor-pointer"
+                  >
+                    Not sure what level of care fits? Take the 4-step guided pathway →
+                  </button>
+                </div>
+              </div>
+            </section>
+
+            {/* SAMPLE PROVIDER COMPARISON ROWS */}
+            <section className="py-14 sm:py-18 bg-white border-b border-[#E6E4DD]">
+              <div className="max-w-6xl mx-auto px-4 sm:px-6">
+                <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 pb-6 border-b border-[#E6E4DD]">
+                  <div>
+                    <h2 className="font-serif-editorial text-2xl sm:text-3xl font-medium text-[#111111]">
+                      Vetted U.S. telehealth providers, side by side
+                    </h2>
+                    <p className="text-sm text-[#64748B] mt-1">
+                      Independent clinical profiles covering care teams, wait times, and insurance acceptance.
+                    </p>
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-5 text-sm">
+                    {[
+                      { id: 'featured', label: 'Overview' },
+                      { id: 'kids', label: 'Kids & Teens' },
+                      { id: 'specialty', label: 'OCD, Eating & IOP' },
+                      { id: 'medicaid', label: 'Medicaid' }
+                    ].map((t) => (
+                      <button
+                        key={t.id}
+                        onClick={() => setHomeTab(t.id)}
+                        className={`pb-1 transition-colors cursor-pointer ${
+                          homeTab === t.id
+                            ? 'text-[#111111] font-semibold border-b-2 border-[#111111]'
+                            : 'text-[#64748B] hover:text-[#111111]'
+                        }`}
+                      >
+                        {t.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                <div className="divide-y divide-[#E6E4DD] border-b border-[#E6E4DD]">
+                  {homePreviewProviders.map((provider) => (
+                    <ProviderRow
+                      key={provider.id}
+                      provider={provider}
+                      selectedInsurance="ANY"
+                      isCompared={compareIds.includes(provider.id)}
+                      isExpanded={!!expandedIds[provider.id]}
+                      onToggleCompare={() => toggleCompare(provider.id)}
+                      onToggleExpand={() => toggleDetails(provider.id)}
+                      onReportUpdate={() => setReportProvider(provider)}
+                    />
+                  ))}
+                </div>
+
+                <div className="mt-8 flex items-center justify-between">
+                  <span className="text-xs text-[#64748B]">
+                    Showing {homePreviewProviders.length} of {providers.length} reviewed national & regional providers.
+                  </span>
+                  <button
+                    onClick={() => {
+                      setView('directory');
+                      window.scrollTo({ top: 0, behavior: 'smooth' });
+                    }}
+                    className="inline-flex items-center gap-1.5 text-sm font-semibold text-[#111111] hover:text-[#1D4ED8] cursor-pointer"
+                  >
+                    <span>Browse all {providers.length} providers</span>
+                    <ArrowRight className="w-4 h-4" />
+                  </button>
+                </div>
+              </div>
+            </section>
+
+            {/* HOW CARE MODELS DIFFER — EDITORIAL NUMERAL EXPLAINER (NO PASTEL CIRCLES) */}
+            <section id="how-models-differ" className="py-16 sm:py-20 bg-[#FAF9F6] border-b border-[#E6E4DD]">
+              <div className="max-w-6xl mx-auto px-4 sm:px-6">
+                <div className="max-w-2xl mb-12">
+                  <p className="text-xs uppercase tracking-widest text-[#64748B] font-medium mb-2">
+                    How Care Models Differ
+                  </p>
+                  <h2 className="font-serif-editorial text-3xl sm:text-4xl font-medium text-[#111111]">
+                    Not every telehealth site offers the same clinical depth.
+                  </h2>
+                  <p className="text-sm sm:text-base text-[#334155] mt-3 leading-relaxed">
+                    Most frustration in virtual mental health comes from signing up for a solo talk-therapy directory when you actually need a prescribing psychiatrist or a multi-person specialty team.
+                  </p>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-8 pt-6 border-t border-[#111111]">
+                  {[
+                    {
+                      num: '01',
+                      title: 'Independent Therapist Marketplaces',
+                      body: 'Connects you 1-on-1 with private-practice therapists or prescribers who accept your insurance. Great for straightforward weekly therapy where you want to pick your own clinician.',
+                      examples: 'Headway · Grow Therapy · Rula · SonderMind'
+                    },
+                    {
+                      num: '02',
+                      title: 'Integrated Multidisciplinary Teams',
+                      body: 'Assigns a coordinated team—such as a therapist, behavioral coach or dietitian, and physician—who share one clinical chart. Built for youth care, eating disorders, and severe OCD.',
+                      examples: 'Equip · InStride Health · Bend Health · Little Otter'
+                    },
+                    {
+                      num: '03',
+                      title: 'Psychiatry & Medication Practices',
+                      body: 'Medical doctors (MD/DO) or psychiatric nurse practitioners who conduct formal diagnostic evaluations and manage ongoing prescriptions.',
+                      examples: 'Talkiatry · Brightside Health · Bicycle Health'
+                    },
+                    {
+                      num: '04',
+                      title: 'Virtual Intensive Outpatient (IOP)',
+                      body: '9 to 12 hours per week combining peer group sessions, individual therapy, family therapy, and psychiatry—designed for hospital step-down or when weekly therapy isn’t enough.',
+                      examples: 'Charlie Health'
+                    }
+                  ].map((col) => (
+                    <div key={col.num} className="flex flex-col justify-between">
+                      <div>
+                        <div className="font-serif-editorial text-2xl text-[#64748B] mb-3">
+                          {col.num} /
+                        </div>
+                        <h3 className="text-base font-semibold text-[#111111] mb-2.5">
+                          {col.title}
+                        </h3>
+                        <p className="text-sm text-[#334155] leading-relaxed mb-4">
+                          {col.body}
+                        </p>
+                      </div>
+                      <p className="pt-3 border-t border-[#E6E4DD] text-xs text-[#64748B]">
+                        {col.examples}
+                      </p>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            </section>
+
+            {/* EDITORIAL FAQ & METHODOLOGY SUMMARY */}
+            <section className="py-16 sm:py-20 bg-white">
+              <div className="max-w-4xl mx-auto px-4 sm:px-6">
+                <h2 className="font-serif-editorial text-3xl font-medium text-[#111111] mb-8">
+                  Common questions
+                </h2>
+
+                <div className="divide-y divide-[#E6E4DD] border-y border-[#E6E4DD]">
+                  {FAQ_ITEMS.map((item, index) => {
+                    const isOpen = openFaq === index;
+                    return (
+                      <div key={item.q}>
+                        <button
+                          onClick={() => setOpenFaq(isOpen ? -1 : index)}
+                          className="w-full py-5 text-left flex items-center justify-between gap-4 text-base font-medium text-[#111111] hover:text-[#1D4ED8] transition-colors cursor-pointer"
+                        >
+                          <span>{item.q}</span>
+                          <ChevronDown
+                            className={`w-4 h-4 text-[#64748B] shrink-0 transition-transform ${
+                              isOpen ? 'rotate-180 text-[#111111]' : ''
+                            }`}
+                          />
+                        </button>
+                        {isOpen && (
+                          <p className="pb-5 text-sm text-[#334155] leading-relaxed max-w-3xl">
+                            {item.a}
+                          </p>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            </section>
+          </div>
+        )}
+
+        {/* =================================================================== */}
+        {/* VIEW 2: 4-STEP GUIDED PATHWAY FUNNEL                                */}
+        {/* =================================================================== */}
+        {view === 'pathway' && (
+          <section className="flex-1 bg-[#FAF9F6] py-12 px-4 sm:px-6">
+            <div className="max-w-2xl mx-auto">
+              <div className="flex items-center justify-between text-xs text-[#64748B] mb-4">
+                <button
+                  onClick={() => (step > 1 ? setStep(step - 1) : setView('home'))}
+                  className="inline-flex items-center gap-1.5 text-[#111111] font-medium hover:underline cursor-pointer"
+                >
+                  <ArrowLeft className="w-3.5 h-3.5" />
+                  <span>{step > 1 ? 'Back' : 'Home'}</span>
+                </button>
+                <span>Step {step} of 4</span>
+                <button
+                  onClick={() => setView('results')}
+                  className="text-[#111111] underline underline-offset-2 cursor-pointer"
+                >
+                  Skip to results
+                </button>
+              </div>
+
+              <div className="w-full h-1 bg-[#E6E4DD] mb-8">
+                <div
+                  className="h-full bg-[#111111] transition-all duration-200"
+                  style={{ width: `${(step / 4) * 100}%` }}
+                />
+              </div>
+
+              <div className="bg-white border border-[#E6E4DD] rounded-lg p-6 sm:p-10">
+                {/* STEP 1: WHO */}
+                {step === 1 && (
+                  <div>
+                    <h2 className="font-serif-editorial text-3xl font-medium text-[#111111]">
+                      Who is this care for?
+                    </h2>
+                    <p className="text-sm text-[#64748B] mt-1.5 mb-6">
+                      Age determines clinician licensing and whether parent support is included.
+                    </p>
+                    <div className="divide-y divide-[#E6E4DD] border-y border-[#E6E4DD]">
+                      {AGE_OPTIONS.map((opt) => {
+                        const active = filters.age === opt.id;
+                        return (
+                          <button
+                            key={opt.id}
+                            onClick={() => {
+                              setFilters({ ...filters, age: opt.id });
+                              setStep(2);
+                            }}
+                            className="w-full py-4 text-left flex items-center justify-between gap-4 hover:bg-[#FAF9F6] px-2 transition-colors cursor-pointer"
+                          >
+                            <div>
+                              <div className="text-sm font-semibold text-[#111111]">{opt.label}</div>
+                              <div className="text-xs text-[#64748B] mt-0.5">{opt.desc}</div>
+                            </div>
+                            <span
+                              className={`w-4 h-4 rounded-full border flex items-center justify-center shrink-0 ${
+                                active ? 'border-[#111111] bg-[#111111] text-white' : 'border-[#CBD5E1]'
+                              }`}
+                            >
+                              {active && <Check className="w-2.5 h-2.5" />}
+                            </span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
+
+                {/* STEP 2: WHERE */}
+                {step === 2 && (
+                  <div>
+                    <h2 className="font-serif-editorial text-3xl font-medium text-[#111111]">
+                      Which state are you located in?
+                    </h2>
+                    <p className="text-sm text-[#64748B] mt-1.5 mb-6">
+                      Telehealth clinicians must be licensed in the state where you sit during appointments.
+                    </p>
+
+                    <div className="flex flex-wrap gap-2 mb-5">
+                      {QUICK_STATES.map((st) => (
+                        <button
+                          key={st}
+                          onClick={() => {
+                            setFilters({ ...filters, state: st });
+                            setStep(3);
+                          }}
+                          className={`px-3.5 py-1.5 rounded border text-xs font-medium transition-colors cursor-pointer ${
+                            filters.state === st
+                              ? 'bg-[#111111] text-white border-[#111111]'
+                              : 'bg-white text-[#334155] border-[#E6E4DD] hover:border-[#111111]'
+                          }`}
+                        >
+                          {st}
+                        </button>
+                      ))}
+                    </div>
+
+                    <select
+                      value={filters.state}
+                      onChange={(e) => setFilters({ ...filters, state: e.target.value })}
+                      className="w-full px-3.5 py-2.5 rounded-md border border-[#CBD5E1] text-sm font-medium text-[#111111] bg-white focus:outline-none focus:border-[#111111]"
+                    >
+                      {US_STATES.map((s) => (
+                        <option key={s.code} value={s.code}>
+                          {s.code === 'ALL' ? 'All 50 States' : `${s.name} (${s.code})`}
+                        </option>
+                      ))}
+                    </select>
+
+                    <div className="mt-7 flex justify-end">
+                      <button
+                        onClick={() => setStep(3)}
+                        className="px-5 py-2.5 rounded-md bg-[#111111] hover:bg-[#27272A] text-white text-sm font-medium inline-flex items-center gap-1.5 cursor-pointer"
+                      >
+                        <span>Continue</span>
+                        <ArrowRight className="w-4 h-4" />
+                      </button>
+                    </div>
+                  </div>
+                )}
+
+                {/* STEP 3: WHAT KIND OF SUPPORT */}
+                {step === 3 && (
+                  <div>
+                    <h2 className="font-serif-editorial text-3xl font-medium text-[#111111]">
+                      What kind of support are you looking for?
+                    </h2>
+                    <p className="text-sm text-[#64748B] mt-1.5 mb-6">
+                      Specialty needs like OCD, eating disorders, or Virtual IOP require dedicated clinical programs.
+                    </p>
+                    <div className="divide-y divide-[#E6E4DD] border-y border-[#E6E4DD]">
+                      {NEED_OPTIONS.map((n) => {
+                        const active = filters.need === n.id;
+                        return (
+                          <button
+                            key={n.id}
+                            onClick={() => {
+                              setFilters({ ...filters, need: n.id });
+                              setStep(4);
+                            }}
+                            className="w-full py-3.5 text-left flex items-center justify-between gap-4 hover:bg-[#FAF9F6] px-2 transition-colors cursor-pointer"
+                          >
+                            <div>
+                              <div className="text-sm font-semibold text-[#111111]">{n.label}</div>
+                              <div className="text-xs text-[#64748B] mt-0.5">{n.desc}</div>
+                            </div>
+                            <span
+                              className={`w-4 h-4 rounded-full border flex items-center justify-center shrink-0 ${
+                                active ? 'border-[#111111] bg-[#111111] text-white' : 'border-[#CBD5E1]'
+                              }`}
+                            >
+                              {active && <Check className="w-2.5 h-2.5" />}
+                            </span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
+
+                {/* STEP 4: INSURANCE & CARE TEAM PREFERENCE */}
+                {step === 4 && (
+                  <div>
+                    <h2 className="font-serif-editorial text-3xl font-medium text-[#111111]">
+                      How do you plan to pay for care?
+                    </h2>
+                    <p className="text-sm text-[#64748B] mt-1.5 mb-6">
+                      Choose your health plan—or select “Any / Not sure yet” to see all options.
+                    </p>
+
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 mb-6">
+                      {INSURANCE_OPTIONS.map((ins) => {
+                        const active = filters.insurance === ins.id;
+                        return (
+                          <button
+                            key={ins.id}
+                            onClick={() => setFilters({ ...filters, insurance: ins.id })}
+                            className={`px-3.5 py-2.5 rounded-md border text-left text-sm flex items-center justify-between transition-colors cursor-pointer ${
+                              active
+                                ? 'border-[#111111] bg-[#FAF9F6] font-semibold text-[#111111]'
+                                : 'border-[#E6E4DD] text-[#334155] hover:border-[#111111]'
+                            }`}
+                          >
+                            <span>{ins.label}</span>
+                            {active && <Check className="w-4 h-4 text-[#111111]" />}
+                          </button>
+                        );
+                      })}
+                    </div>
+
+                    <div className="pt-5 border-t border-[#E6E4DD]">
+                      <p className="text-xs font-medium text-[#64748B] mb-3">
+                        Optional care team requirements:
+                      </p>
+                      <div className="flex flex-wrap gap-4 text-sm text-[#334155]">
+                        <label className="inline-flex items-center gap-2 cursor-pointer">
+                          <input
+                            type="checkbox"
+                            checked={filters.onlyPsychiatrist}
+                            onChange={(e) =>
+                              setFilters({ ...filters, onlyPsychiatrist: e.target.checked })
+                            }
+                            className="accent-[#111111]"
+                          />
+                          <span>Includes prescribing psychiatrist / MD</span>
+                        </label>
+                        <label className="inline-flex items-center gap-2 cursor-pointer">
+                          <input
+                            type="checkbox"
+                            checked={filters.onlyCoach}
+                            onChange={(e) =>
+                              setFilters({ ...filters, onlyCoach: e.target.checked })
+                            }
+                            className="accent-[#111111]"
+                          />
+                          <span>Includes coach or mentor support</span>
+                        </label>
+                      </div>
+                    </div>
+
+                    <div className="mt-8 flex items-center justify-between">
+                      <button
+                        onClick={() => setStep(3)}
+                        className="text-sm text-[#64748B] hover:text-[#111111] cursor-pointer"
+                      >
+                        ← Back
+                      </button>
+                      <button
+                        onClick={() => {
+                          setView('results');
+                          window.scrollTo({ top: 0, behavior: 'smooth' });
+                        }}
+                        className="px-6 py-2.5 rounded-md bg-[#111111] hover:bg-[#27272A] text-white text-sm font-medium inline-flex items-center gap-1.5 cursor-pointer"
+                      >
+                        <span>View matched providers</span>
+                        <ArrowRight className="w-4 h-4" />
+                      </button>
+                    </div>
+                  </div>
+                )}
+              </div>
+            </div>
+          </section>
+        )}
+
+        {/* =================================================================== */}
+        {/* VIEW 3: HORIZONTAL RATE / PROVIDER COMPARISON RESULTS               */}
+        {/* =================================================================== */}
+        {view === 'results' && (
+          <div className="flex-1 bg-[#FAF9F6]">
+            {/* CLEAN INLINE FILTER BAR */}
+            <div className="bg-white border-b border-[#E6E4DD]">
+              <div className="max-w-6xl mx-auto px-4 sm:px-6 py-5">
+                <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+                  <div>
+                    <label className="block text-[11px] font-medium text-[#64748B] mb-1">
+                      Who is care for?
+                    </label>
+                    <select
+                      value={filters.age}
+                      onChange={(e) => setFilters({ ...filters, age: e.target.value })}
+                      className="w-full px-3 py-2 rounded-md border border-[#E6E4DD] bg-[#FAF9F6] text-sm font-medium text-[#111111]"
+                    >
+                      {AGE_OPTIONS.map((o) => (
+                        <option key={o.id} value={o.id}>
+                          {o.label}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+
+                  <div>
+                    <label className="block text-[11px] font-medium text-[#64748B] mb-1">
+                      State
+                    </label>
+                    <select
+                      value={filters.state}
+                      onChange={(e) => setFilters({ ...filters, state: e.target.value })}
+                      className="w-full px-3 py-2 rounded-md border border-[#E6E4DD] bg-[#FAF9F6] text-sm font-medium text-[#111111]"
+                    >
+                      {US_STATES.map((s) => (
+                        <option key={s.code} value={s.code}>
+                          {s.code === 'ALL' ? 'All 50 States' : `${s.name} (${s.code})`}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+
+                  <div>
+                    <label className="block text-[11px] font-medium text-[#64748B] mb-1">
+                      Primary need
+                    </label>
+                    <select
+                      value={filters.need}
+                      onChange={(e) => setFilters({ ...filters, need: e.target.value })}
+                      className="w-full px-3 py-2 rounded-md border border-[#E6E4DD] bg-[#FAF9F6] text-sm font-medium text-[#111111]"
+                    >
+                      {NEED_OPTIONS.map((n) => (
+                        <option key={n.id} value={n.id}>
+                          {n.label}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+
+                  <div>
+                    <label className="block text-[11px] font-medium text-[#64748B] mb-1">
+                      Insurance
+                    </label>
+                    <select
+                      value={filters.insurance}
+                      onChange={(e) => setFilters({ ...filters, insurance: e.target.value })}
+                      className="w-full px-3 py-2 rounded-md border border-[#E6E4DD] bg-[#FAF9F6] text-sm font-medium text-[#111111]"
+                    >
+                      {INSURANCE_OPTIONS.map((ins) => (
+                        <option key={ins.id} value={ins.id}>
+                          {ins.label}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                </div>
+
+                {/* 1-CLICK QUICK REFINERS */}
+                <div className="mt-3.5 pt-3 border-t border-[#E6E4DD] flex flex-wrap items-center justify-between gap-2 text-xs">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="text-[#64748B] mr-1">Filter by care team:</span>
+                    {[
+                      {
+                        label: 'Includes Psychiatrist',
+                        active: filters.onlyPsychiatrist,
+                        toggle: () =>
+                          setFilters({ ...filters, onlyPsychiatrist: !filters.onlyPsychiatrist })
+                      },
+                      {
+                        label: 'Includes Coach / Mentor',
+                        active: filters.onlyCoach,
+                        toggle: () => setFilters({ ...filters, onlyCoach: !filters.onlyCoach })
+                      },
+                      {
+                        label: 'Accepts Medicaid',
+                        active: filters.onlyMedicaid,
+                        toggle: () =>
+                          setFilters({ ...filters, onlyMedicaid: !filters.onlyMedicaid })
+                      },
+                      {
+                        label: 'Kids & Teens',
+                        active: filters.age === 'child' || filters.age === 'teen',
+                        toggle: () =>
+                          setFilters({
+                            ...filters,
+                            age: filters.age === 'teen' ? 'adult' : 'teen'
+                          })
+                      }
+                    ].map((chip) => (
+                      <button
+                        key={chip.label}
+                        onClick={chip.toggle}
+                        className={`px-2.5 py-1 rounded border transition-colors cursor-pointer ${
+                          chip.active
+                            ? 'bg-[#111111] text-white border-[#111111]'
+                            : 'bg-white text-[#334155] border-[#E6E4DD] hover:border-[#111111]'
+                        }`}
+                      >
+                        {chip.label}
+                      </button>
+                    ))}
+                  </div>
+
+                  {(filters.onlyPsychiatrist || filters.onlyCoach || filters.onlyMedicaid) && (
+                    <button
+                      onClick={() =>
+                        setFilters({
+                          ...filters,
+                          onlyPsychiatrist: false,
+                          onlyCoach: false,
+                          onlyMedicaid: false
+                        })
+                      }
+                      className="text-[#64748B] hover:text-[#111111] underline cursor-pointer"
+                    >
+                      Clear team filters
+                    </button>
+                  )}
+                </div>
+              </div>
+            </div>
+
+            {/* RESULTS BODY */}
+            <div className="max-w-6xl mx-auto px-4 sm:px-6 py-8 sm:py-10">
+              {/* CALM EDITORIAL NOTE FOR VIRTUAL IOP (NO LOUD ALARMIST BOXES) */}
+              {filters.need === 'iop' && (
+                <div className="mb-7 pb-5 border-b border-[#E6E4DD] text-sm text-[#334155] max-w-3xl leading-relaxed">
+                  <span className="font-semibold text-[#111111]">
+                    Note on Virtual IOP vs. emergency care:
+                  </span>{' '}
+                  Intensive Outpatient Programs provide 9–12 hours of structured weekly therapy and typically begin within 24–72 hours, making them well-suited for hospital step-down or acute symptoms. They are not immediate crisis lines—if someone is in immediate danger, call 911 or call/text{' '}
+                  <a
+                    href="https://988lifeline.org"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="underline font-medium text-[#111111]"
+                  >
+                    988
+                  </a>
+                  .
+                </div>
+              )}
+
+              <div className="flex flex-wrap items-baseline justify-between gap-2 mb-4">
+                <h1 className="font-serif-editorial text-2xl sm:text-3xl font-medium text-[#111111]">
+                  {primaryMatches.length}{' '}
+                  {primaryMatches.length === 1 ? 'provider matches' : 'providers match'} your criteria
+                </h1>
+                <p className="text-xs text-[#64748B]">
+                  Check up to 3 providers to compare side by side.
+                </p>
+              </div>
+
+              {primaryMatches.length === 0 ? (
+                <div className="bg-white border border-[#E6E4DD] rounded-lg p-6 sm:p-8 mb-10">
+                  <h2 className="text-base font-semibold text-[#111111]">
+                    No single provider matched every filter at once
+                  </h2>
+                  <p className="text-sm text-[#334155] mt-1 max-w-2xl">
+                    Try setting insurance to “Any / Not sure yet” or clearing optional care team requirements. Below are providers that serve this age group in{' '}
+                    {filters.state === 'ALL' ? 'the U.S.' : filters.state}.
+                  </p>
+                  <button
+                    onClick={() =>
+                      setFilters({
+                        ...filters,
+                        insurance: 'ANY',
+                        onlyPsychiatrist: false,
+                        onlyCoach: false,
+                        onlyMedicaid: false
+                      })
+                    }
+                    className="mt-4 px-4 py-2 rounded-md bg-[#111111] text-white text-xs font-medium cursor-pointer"
+                  >
+                    Broaden insurance & team filters
+                  </button>
+                </div>
+              ) : (
+                <div className="bg-white border border-[#E6E4DD] rounded-lg divide-y divide-[#E6E4DD] mb-12">
+                  {primaryMatches.map((m) => (
+                    <ProviderRow
+                      key={m.provider.id}
+                      provider={m.provider}
+                      selectedInsurance={filters.insurance}
+                      isCompared={compareIds.includes(m.provider.id)}
+                      isExpanded={!!expandedIds[m.provider.id]}
+                      onToggleCompare={() => toggleCompare(m.provider.id)}
+                      onToggleExpand={() => toggleDetails(m.provider.id)}
+                      onReportUpdate={() => setReportProvider(m.provider)}
+                    />
+                  ))}
+                </div>
+              )}
+
+              {/* OTHER OPTIONS IN THIS STATE & AGE GROUP */}
+              {secondaryInStateMatches.length > 0 && (
+                <div>
+                  <div className="mb-4">
+                    <h2 className="font-serif-editorial text-xl sm:text-2xl font-medium text-[#111111]">
+                      Other options serving this age group in{' '}
+                      {filters.state === 'ALL' ? 'the U.S.' : filters.state} ({secondaryInStateMatches.length})
+                    </h2>
+                    <p className="text-xs text-[#64748B] mt-0.5">
+                      Available in your state and age range, but focused on a different clinical specialty or payment model.
+                    </p>
+                  </div>
+
+                  <div className="bg-white border border-[#E6E4DD] rounded-lg divide-y divide-[#E6E4DD]">
+                    {secondaryInStateMatches.map((m) => (
+                      <ProviderRow
+                        key={m.provider.id}
+                        provider={m.provider}
+                        selectedInsurance={filters.insurance}
+                        mismatchNotes={m.notes}
+                        isCompared={compareIds.includes(m.provider.id)}
+                        isExpanded={!!expandedIds[m.provider.id]}
+                        onToggleCompare={() => toggleCompare(m.provider.id)}
+                        onToggleExpand={() => toggleDetails(m.provider.id)}
+                        onReportUpdate={() => setReportProvider(m.provider)}
+                      />
+                    ))}
+                  </div>
+                </div>
+              )}
+            </div>
+          </div>
+        )}
+
+        {/* =================================================================== */}
+        {/* VIEW 4: ALL 18 PROVIDERS DIRECTORY                                  */}
+        {/* =================================================================== */}
+        {view === 'directory' && (
+          <div className="flex-1 bg-[#FAF9F6] py-10">
+            <div className="max-w-6xl mx-auto px-4 sm:px-6">
+              <div className="mb-6">
+                <h1 className="font-serif-editorial text-3xl sm:text-4xl font-medium text-[#111111]">
+                  All {providers.length} reviewed telehealth providers
+                </h1>
+                <p className="text-sm text-[#64748B] mt-1">
+                  Search by company name, care team role, state, or accepted insurer.
+                </p>
+              </div>
+
+              <div className="bg-white border border-[#E6E4DD] rounded-lg p-4 mb-6">
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-12 gap-3">
+                  <div className="lg:col-span-4 relative">
+                    <Search className="w-4 h-4 text-[#64748B] absolute left-3 top-2.5" />
+                    <input
+                      type="text"
+                      value={dirSearch}
+                      onChange={(e) => setDirSearch(e.target.value)}
+                      placeholder="Search provider, dietitian, OCD, Medicaid..."
+                      className="w-full pl-9 pr-3 py-1.5 rounded border border-[#E6E4DD] text-sm text-[#111111] focus:outline-none focus:border-[#111111]"
+                    />
+                  </div>
+
+                  <div className="lg:col-span-3">
+                    <select
+                      value={dirState}
+                      onChange={(e) => setDirState(e.target.value)}
+                      className="w-full px-3 py-1.5 rounded border border-[#E6E4DD] bg-[#FAF9F6] text-sm text-[#111111]"
+                    >
+                      {US_STATES.map((s) => (
+                        <option key={s.code} value={s.code}>
+                          {s.code === 'ALL' ? 'All 50 States' : `${s.name} (${s.code})`}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+
+                  <div className="lg:col-span-2">
+                    <select
+                      value={dirAge}
+                      onChange={(e) => setDirAge(e.target.value)}
+                      className="w-full px-3 py-1.5 rounded border border-[#E6E4DD] bg-[#FAF9F6] text-sm text-[#111111]"
+                    >
+                      <option value="ALL">All ages</option>
+                      {AGE_OPTIONS.map((a) => (
+                        <option key={a.id} value={a.id}>
+                          {a.label}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+
+                  <div className="lg:col-span-3">
+                    <select
+                      value={dirInsurance}
+                      onChange={(e) => setDirInsurance(e.target.value)}
+                      className="w-full px-3 py-1.5 rounded border border-[#E6E4DD] bg-[#FAF9F6] text-sm text-[#111111]"
+                    >
+                      {INSURANCE_OPTIONS.map((ins) => (
+                        <option key={ins.id} value={ins.id}>
+                          {ins.id === 'ANY' ? 'All insurers & self-pay' : ins.label}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                </div>
+
+                {(dirSearch || dirState !== 'ALL' || dirAge !== 'ALL' || dirInsurance !== 'ANY') && (
+                  <div className="mt-3 pt-3 border-t border-[#E6E4DD] flex items-center justify-between text-xs text-[#64748B]">
+                    <span>
+                      Showing {directoryProviders.length} of {providers.length} providers
+                    </span>
+                    <button
+                      onClick={() => {
+                        setDirSearch('');
+                        setDirState('ALL');
+                        setDirAge('ALL');
+                        setDirInsurance('ANY');
+                      }}
+                      className="inline-flex items-center gap-1 text-[#111111] font-medium hover:underline cursor-pointer"
+                    >
+                      <RotateCcw className="w-3 h-3" />
+                      <span>Reset</span>
+                    </button>
+                  </div>
+                )}
+              </div>
+
+              <div className="bg-white border border-[#E6E4DD] rounded-lg divide-y divide-[#E6E4DD]">
+                {directoryProviders.map((provider) => (
+                  <ProviderRow
+                    key={provider.id}
+                    provider={provider}
+                    selectedInsurance={dirInsurance}
+                    isCompared={compareIds.includes(provider.id)}
+                    isExpanded={!!expandedIds[provider.id]}
+                    onToggleCompare={() => toggleCompare(provider.id)}
+                    onToggleExpand={() => toggleDetails(provider.id)}
+                    onReportUpdate={() => setReportProvider(provider)}
+                  />
+                ))}
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* =================================================================== */}
+        {/* EDITORIAL FOOTER & GOVERNANCE                                       */}
+        {/* =================================================================== */}
+        <footer className="bg-[#FAF9F6] border-t border-[#E6E4DD] mt-auto">
+          <div className="max-w-6xl mx-auto px-4 sm:px-6 py-12">
+            <div className="grid grid-cols-1 md:grid-cols-12 gap-8 pb-10 border-b border-[#E6E4DD]">
+              <div className="md:col-span-5">
+                <div className="flex items-center gap-2.5 mb-3">
+                  <MindZebraMark />
+                  <span className="font-serif-editorial text-xl font-semibold text-[#111111]">
+                    MindZebra
+                  </span>
+                </div>
+                <p className="text-sm text-[#334155] max-w-sm leading-relaxed">
+                  Mental health care, compared in black & white. Independent consumer guide to virtual therapy, psychiatry, and specialty care teams across the United States.
+                </p>
+              </div>
+
+              <div className="md:col-span-3">
+                <div className="text-xs font-semibold uppercase tracking-wider text-[#111111] mb-3">
+                  Explore
+                </div>
+                <ul className="space-y-2 text-sm text-[#334155]">
+                  <li>
+                    <button onClick={() => { setView('results'); window.scrollTo(0, 0); }} className="hover:text-[#111111] cursor-pointer">
+                      Compare Providers
+                    </button>
+                  </li>
+                  <li>
+                    <button onClick={() => { setView('directory'); window.scrollTo(0, 0); }} className="hover:text-[#111111] cursor-pointer">
+                      All {providers.length} Providers
+                    </button>
+                  </li>
+                  <li>
+                    <button onClick={() => { setStep(1); setView('pathway'); window.scrollTo(0, 0); }} className="hover:text-[#111111] cursor-pointer">
+                      4-Step Care Pathway
+                    </button>
+                  </li>
+                </ul>
+              </div>
+
+              <div className="md:col-span-4">
+                <div className="text-xs font-semibold uppercase tracking-wider text-[#111111] mb-3">
+                  Editorial & Listings
+                </div>
+                <ul className="space-y-2 text-sm text-[#334155]">
+                  <li>
+                    <button onClick={() => setInfoModal('methodology')} className="hover:text-[#111111] cursor-pointer">
+                      Methodology & Zero-PHI Privacy
+                    </button>
+                  </li>
+                  <li>
+                    <button onClick={() => setInfoModal('provider_submit')} className="hover:text-[#111111] cursor-pointer">
+                      For Providers: Submit or Update a Listing
+                    </button>
+                  </li>
+                </ul>
+              </div>
+            </div>
+
+            <div className="pt-6 space-y-2 text-xs text-[#64748B] leading-relaxed">
+              <p>
+                All product names, logos, and brands are property of their respective owners. Use does not imply endorsement. MindZebra is an independent informational comparison resource and does not provide medical advice, clinical diagnosis, or health insurance brokerage. Always confirm network status directly with your health plan before booking.
+              </p>
+              <p>
+                © {new Date().getFullYear()} MindZebra · In an emergency, call 911 or call/text 988.
+              </p>
+            </div>
+          </div>
+        </footer>
+
+        {/* STICKY INK COMPARE BAR (APPEARS ONLY WHEN 1–3 PROVIDERS CHECKED) */}
+        {compareIds.length > 0 && (
+          <div className="fixed bottom-4 inset-x-4 max-w-3xl mx-auto z-40 bg-[#111111] text-white rounded-lg px-4 sm:px-5 py-3 shadow-xl flex flex-wrap items-center justify-between gap-3">
+            <div className="flex items-center gap-2 flex-wrap text-xs">
+              <span className="text-[#A1A1AA] font-medium">
+                Comparing ({compareIds.length}/3):
+              </span>
+              {comparedList.map((p) => (
+                <span
+                  key={p.id}
+                  className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded bg-[#27272A] text-white font-medium"
+                >
+                  <span>{p.name}</span>
+                  <button
+                    onClick={() => toggleCompare(p.id)}
+                    className="text-[#A1A1AA] hover:text-white cursor-pointer"
+                    aria-label={`Remove ${p.name}`}
+                  >
+                    <X className="w-3.5 h-3.5" />
+                  </button>
+                </span>
+              ))}
+            </div>
+
+            <div className="flex items-center gap-3">
+              <button
+                onClick={() => setCompareIds([])}
+                className="text-xs text-[#A1A1AA] hover:text-white cursor-pointer"
+              >
+                Clear
+              </button>
+              <button
+                onClick={() => setCompareModalOpen(true)}
+                className="px-4 py-1.5 rounded bg-white text-[#111111] hover:bg-[#FAF9F6] text-xs font-semibold transition-colors cursor-pointer"
+              >
+                Compare side-by-side
+              </button>
+            </div>
+          </div>
+        )}
+
+        {/* =================================================================== */}
+        {/* WIRECUTTER / ZEBRA-STYLE SIDE-BY-SIDE COMPARISON TABLE MODAL        */}
+        {/* =================================================================== */}
+        {compareModalOpen && (
+          <div className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-3 sm:p-6">
+            <div className="bg-white rounded-lg max-w-5xl w-full max-h-[90vh] flex flex-col border border-[#111111] shadow-2xl overflow-hidden">
+              <div className="px-6 py-4 border-b border-[#E6E4DD] flex items-center justify-between">
+                <h2 className="font-serif-editorial text-2xl font-medium text-[#111111]">
+                  Side-by-side comparison
+                </h2>
+                <button
+                  onClick={() => setCompareModalOpen(false)}
+                  className="p-1.5 text-[#64748B] hover:text-[#111111] cursor-pointer"
+                >
+                  <X className="w-5 h-5" />
+                </button>
+              </div>
+
+              <div className="overflow-auto p-4 sm:p-6">
+                <table className="w-full border-collapse text-left min-w-[680px]">
+                  <thead>
+                    <tr className="border-b border-[#111111]">
+                      <th className="w-40 py-3 pr-4 text-xs font-medium text-[#64748B] align-bottom">
+                        Feature
+                      </th>
+                      {comparedList.map((p) => (
+                        <th key={p.id} className="py-3 px-4 align-top">
+                          <div className="flex items-start justify-between gap-2">
+                            <div className="flex items-center gap-2.5">
+                              <ProviderLogo provider={p} size="sm" />
+                              <div>
+                                <div className="text-base font-bold text-[#111111]">{p.name}</div>
+                                <div className="text-xs font-normal text-[#64748B]">
+                                  Verified {p.verifiedDate}
+                                </div>
+                              </div>
+                            </div>
+                            <button
+                              onClick={() => toggleCompare(p.id)}
+                              className="text-[#64748B] hover:text-[#111111] cursor-pointer"
+                            >
+                              <X className="w-4 h-4" />
+                            </button>
+                          </div>
+                        </th>
+                      ))}
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-[#E6E4DD] text-sm text-[#334155]">
+                    <tr>
+                      <td className="py-3.5 pr-4 font-medium text-[#111111]">Ages served</td>
+                      {comparedList.map((p) => (
+                        <td key={p.id} className="py-3.5 px-4">{p.ageLabel}</td>
+                      ))}
+                    </tr>
+                    <tr>
+                      <td className="py-3.5 pr-4 font-medium text-[#111111]">Care team</td>
+                      {comparedList.map((p) => (
+                        <td key={p.id} className="py-3.5 px-4 text-[#111111] font-medium">
+                          {p.careTeamRoles.join(' · ')}
+                        </td>
+                      ))}
+                    </tr>
+                    <tr>
+                      <td className="py-3.5 pr-4 font-medium text-[#111111]">Session format</td>
+                      {comparedList.map((p) => (
+                        <td key={p.id} className="py-3.5 px-4">{p.formatShort}</td>
+                      ))}
+                    </tr>
+                    <tr>
+                      <td className="py-3.5 pr-4 font-medium text-[#111111]">Typical wait</td>
+                      {comparedList.map((p) => (
+                        <td key={p.id} className="py-3.5 px-4">{p.waitTime}</td>
+                      ))}
+                    </tr>
+                    <tr>
+                      <td className="py-3.5 pr-4 font-medium text-[#111111]">Accepted insurance</td>
+                      {comparedList.map((p) => (
+                        <td key={p.id} className="py-3.5 px-4 text-xs leading-relaxed">
+                          {p.carriers.join(', ')}
+                        </td>
+                      ))}
+                    </tr>
+                    <tr>
+                      <td className="py-3.5 pr-4 font-medium text-[#111111]">Out-of-pocket reality</td>
+                      {comparedList.map((p) => (
+                        <td key={p.id} className="py-3.5 px-4 text-xs leading-relaxed">
+                          <span className="font-medium text-[#111111] block mb-0.5">{p.typicalCost}</span>
+                          {p.outOfPocketReality}
+                        </td>
+                      ))}
+                    </tr>
+                    <tr>
+                      <td className="py-3.5 pr-4 font-medium text-[#111111]">Good to know</td>
+                      {comparedList.map((p) => (
+                        <td key={p.id} className="py-3.5 px-4 text-xs text-[#64748B] leading-relaxed">
+                          {p.goodToKnow}
+                        </td>
+                      ))}
+                    </tr>
+                    <tr>
+                      <td className="py-4 pr-4 font-medium text-[#111111]">Direct site</td>
+                      {comparedList.map((p) => (
+                        <td key={p.id} className="py-4 px-4">
+                          <a
+                            href={p.url}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-md bg-[#1D4ED8] hover:bg-[#1E40AF] text-white text-xs font-medium"
+                          >
+                            <span>Visit site</span>
+                            <ArrowUpRight className="w-3.5 h-3.5" />
+                          </a>
+                        </td>
+                      ))}
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* REPORT AN UPDATE MODAL */}
+        {reportProvider && (
+          <ReportUpdateModal
+            provider={reportProvider}
+            onClose={() => setReportProvider(null)}
+            onSubmit={() => {
+              setReportProvider(null);
+              triggerNotice('Thanks — sent to our editorial team for verification.');
+            }}
+          />
+        )}
+
+        {/* METHODOLOGY & PROVIDER SUBMISSION MODAL */}
+        {infoModal && (
+          <EditorialInfoModal
+            mode={infoModal}
+            onClose={() => setInfoModal(null)}
+            onSubmit={() => {
+              setInfoModal(null);
+              triggerNotice('Submitted for editorial review.');
+            }}
+          />
+        )}
+      </div>
+    </div>
+  );
+}
+
+// ============================================================================
+// THE ZEBRA-STYLE 4-COLUMN HORIZONTAL PROVIDER ROW (ZERO PASTEL PILLS / BOXES)
+// ============================================================================
+function ProviderRow({
+  provider,
+  selectedInsurance,
+  mismatchNotes,
+  isCompared,
+  isExpanded,
+  onToggleCompare,
+  onToggleExpand,
+  onReportUpdate
+}) {
+  const [showAllPlans, setShowAllPlans] = useState(false);
+
+  const isCashOnly =
+    provider.carriers.length === 1 && provider.carriers[0] === 'Self-Pay';
+  const hasSpecificCarrier =
+    selectedInsurance && selectedInsurance !== 'ANY' && selectedInsurance !== 'Self-Pay';
+  const takesSelectedCarrier = hasSpecificCarrier
+    ? provider.carriers.includes(selectedInsurance)
+    : false;
+
+  const otherInsurers = provider.carriers.filter(
+    (c) => c !== selectedInsurance && c !== 'Self-Pay'
+  );
+  const previewInsurers = otherInsurers.slice(0, 3);
+  const remainingCount = otherInsurers.length - previewInsurers.length;
+
+  return (
+    <div className="bg-white transition-colors">
+      {/* MAIN 4-COLUMN HORIZONTAL ROW */}
+      <div className="p-5 sm:p-6 grid grid-cols-1 lg:grid-cols-12 gap-5 lg:gap-6 items-start">
+        {/* COLUMN 1: BRAND & SPECIALTY (~28% -> 3/12 cols) */}
+        <div className="lg:col-span-3 flex items-start gap-3.5">
+          <ProviderLogo provider={provider} />
+          <div className="min-w-0">
+            <h3 className="text-[18px] font-bold text-[#111111] leading-snug">
+              {provider.name}
+            </h3>
+            <p className="text-xs text-[#64748B] mt-0.5 leading-relaxed">
+              {provider.ageLabel} · {provider.specialtyLabel}
+            </p>
+            <p className="text-[11px] text-[#64748B] mt-1.5">
+              Verified {provider.verifiedDate}
+            </p>
+          </div>
+        </div>
+
+        {/* COLUMN 2: CARE TEAM & FORMAT (~30% -> 4/12 cols) */}
+        <div className="lg:col-span-4 lg:border-l lg:border-[#E5E5E0] lg:pl-6 space-y-2.5">
+          <div>
+            <div className="text-[11px] font-medium text-[#64748B]">Care team</div>
+            <div className="text-sm font-medium text-[#1E293B] mt-0.5">
+              {provider.careTeamRoles.join(' · ')}
+            </div>
+          </div>
+
+          <div>
+            <div className="text-[11px] font-medium text-[#64748B]">Wait & format</div>
+            <div className="text-xs text-[#334155] mt-0.5 leading-relaxed">
+              {provider.waitTime} · {provider.formatShort}
+            </div>
+          </div>
+        </div>
+
+        {/* COLUMN 3: COVERAGE & COST (~24% -> 3/12 cols) */}
+        <div className="lg:col-span-3 lg:border-l lg:border-[#E5E5E0] lg:pl-6 space-y-2.5">
+          <div>
+            {/* Inline Check + Dark Bold Text — ZERO Green Tinted Background Pills */}
+            {hasSpecificCarrier ? (
+              takesSelectedCarrier ? (
+                <div className="flex items-start gap-1.5">
+                  <Check className="w-4 h-4 text-[#15803D] shrink-0 mt-0.5 stroke-[2.5]" />
+                  <span className="text-sm font-semibold text-[#111111]">
+                    In-network with {selectedInsurance}
+                  </span>
+                </div>
+              ) : (
+                <div className="text-sm font-medium text-[#64748B]">
+                  {isCashOnly
+                    ? 'Cash pay / Out-of-network'
+                    : `${selectedInsurance} not listed`}
+                </div>
+              )
+            ) : selectedInsurance === 'Self-Pay' ? (
+              <div className="text-sm font-semibold text-[#111111]">
+                {provider.carriers.includes('Self-Pay')
+                  ? 'Self-pay rates available'
+                  : 'Insurance required (no cash pay)'}
+              </div>
+            ) : isCashOnly ? (
+              <div className="text-sm font-medium text-[#64748B]">
+                Cash pay / Out-of-network
+              </div>
+            ) : (
+              <div className="flex items-start gap-1.5">
+                <Check className="w-4 h-4 text-[#15803D] shrink-0 mt-0.5 stroke-[2.5]" />
+                <span className="text-sm font-semibold text-[#111111]">
+                  Takes {otherInsurers.length} major insurers
+                </span>
+              </div>
+            )}
+
+            {/* Inline Muted "Also takes..." list with subtle toggle */}
+            {!isCashOnly && otherInsurers.length > 0 && (
+              <div className="text-xs text-[#64748B] mt-1 leading-relaxed">
+                {showAllPlans ? (
+                  <>
+                    Also takes {otherInsurers.join(', ')}{' '}
+                    <button
+                      onClick={() => setShowAllPlans(false)}
+                      className="text-[#111111] underline underline-offset-2 ml-1 cursor-pointer"
+                    >
+                      less
+                    </button>
+                  </>
+                ) : (
+                  <>
+                    Also takes {previewInsurers.join(', ')}
+                    {remainingCount > 0 && (
+                      <button
+                        onClick={() => setShowAllPlans(true)}
+                        className="text-[#111111] underline underline-offset-2 ml-1 cursor-pointer"
+                      >
+                        +{remainingCount} more
+                      </button>
+                    )}
+                  </>
+                )}
+              </div>
+            )}
+          </div>
+
+          <div>
+            <div className="text-[11px] font-medium text-[#64748B]">Typical cost</div>
+            <div className="text-xs text-[#334155] mt-0.5 leading-relaxed">
+              {provider.typicalCost}
+            </div>
+          </div>
+        </div>
+
+        {/* COLUMN 4: ACTIONS (~18% -> 2/12 cols, right-aligned) */}
+        <div className="lg:col-span-2 flex flex-row lg:flex-col items-center lg:items-end justify-between gap-3 w-full">
+          <a
+            href={provider.url}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="px-4 py-2.5 rounded-md bg-[#1D4ED8] hover:bg-[#1E40AF] text-white text-xs sm:text-sm font-medium inline-flex items-center justify-center gap-1 transition-colors w-auto lg:w-full"
+          >
+            <span>Visit site</span>
+            <ArrowUpRight className="w-3.5 h-3.5" />
+          </a>
+
+          <div className="flex items-center gap-4 text-xs text-[#334155]">
+            <label className="inline-flex items-center gap-1.5 cursor-pointer select-none hover:text-[#111111]">
+              <input
+                type="checkbox"
+                checked={isCompared}
+                onChange={onToggleCompare}
+                className="accent-[#111111] w-3.5 h-3.5 rounded-xs cursor-pointer"
+              />
+              <span className={isCompared ? 'font-semibold text-[#111111]' : ''}>
+                Compare
+              </span>
+            </label>
+
+            <button
+              onClick={onToggleExpand}
+              className="inline-flex items-center gap-0.5 text-[#64748B] hover:text-[#111111] cursor-pointer"
+            >
+              <span>Details</span>
+              <ChevronDown
+                className={`w-3.5 h-3.5 transition-transform ${
+                  isExpanded ? 'rotate-180 text-[#111111]' : ''
+                }`}
+              />
+            </button>
+          </div>
+        </div>
+      </div>
+
+      {/* QUIET EDITORIAL FOOTNOTE LINE (NO YELLOW WARNING BANNERS) */}
+      <div className="px-5 sm:px-6 pb-4 flex flex-wrap items-center justify-between gap-2 text-[13px] text-[#64748B]">
+        <span>
+          {mismatchNotes && mismatchNotes.length > 0
+            ? `${mismatchNotes.join(' · ')} — ${provider.goodToKnow}`
+            : provider.goodToKnow}
+        </span>
+      </div>
+
+      {/* EXPANDABLE EDITORIAL DETAILS DRAWER ON PURE WHITE */}
+      {isExpanded && (
+        <div className="px-5 sm:px-6 py-5 bg-white border-t border-[#E6E4DD] grid grid-cols-1 md:grid-cols-3 gap-6 text-xs leading-relaxed">
+          <div>
+            <div className="font-semibold text-[#111111] mb-1">Why people choose it</div>
+            <p className="text-[#334155]">{provider.whyChoose}</p>
+          </div>
+
+          <div>
+            <div className="font-semibold text-[#111111] mb-1">Good to know & billing</div>
+            <p className="text-[#334155] mb-1.5">{provider.outOfPocketReality}</p>
+            <p className="text-[#64748B]">{provider.goodToKnow}</p>
+          </div>
+
+          <div className="flex flex-col justify-between">
+            <div>
+              <div className="font-semibold text-[#111111] mb-1">Accepted plans & states</div>
+              <p className="text-[#334155] mb-1">{provider.carriers.join(', ')}</p>
+              <p className="text-[#64748B]">{provider.stateSummary}</p>
+            </div>
+            <div className="mt-3">
+              <button
+                onClick={onReportUpdate}
+                className="text-[#64748B] hover:text-[#111111] underline underline-offset-2 cursor-pointer"
+              >
+                Report an update
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+// ============================================================================
+// SUBCOMPONENT: REPORT AN UPDATE MODAL
+// ============================================================================
+function ReportUpdateModal({ provider, onClose, onSubmit }) {
+  const [field, setField] = useState('Insurance network change');
+  const [details, setDetails] = useState('');
+
+  return (
+    <div className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4">
+      <div className="bg-white rounded-lg max-w-md w-full border border-[#111111] shadow-xl overflow-hidden">
+        <div className="px-5 py-4 border-b border-[#E6E4DD] flex items-center justify-between">
+          <h3 className="font-serif-editorial text-xl font-medium text-[#111111]">
+            Report an update for {provider.name}
+          </h3>
+          <button onClick={onClose} className="text-[#64748B] hover:text-[#111111] cursor-pointer">
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            onSubmit();
+          }}
+          className="p-5 space-y-4 text-sm"
+        >
+          <p className="text-xs text-[#64748B] leading-relaxed">
+            Our editors verify every change before updating the directory. Please share only plan or state facts—never personal medical details.
+          </p>
+
+          <div>
+            <label className="block text-xs font-medium text-[#111111] mb-1">
+              What changed?
+            </label>
+            <select
+              value={field}
+              onChange={(e) => setField(e.target.value)}
+              className="w-full px-3 py-2 rounded border border-[#E6E4DD] bg-[#FAF9F6] text-sm"
+            >
+              <option>Insurance network change</option>
+              <option>State availability or age range</option>
+              <option>Typical wait time or cost</option>
+              <option>Care team structure</option>
+            </select>
+          </div>
+
+          <div>
+            <label className="block text-xs font-medium text-[#111111] mb-1">
+              Note (e.g., carrier & state)
+            </label>
+            <textarea
+              rows={3}
+              value={details}
+              onChange={(e) => setDetails(e.target.value)}
+              placeholder="Example: Cigna PPO in Illinois is now in-network..."
+              className="w-full px-3 py-2 rounded border border-[#E6E4DD] text-xs focus:outline-none focus:border-[#111111]"
+            />
+          </div>
+
+          <div className="flex justify-end gap-2 pt-2">
+            <button
+              type="button"
+              onClick={onClose}
+              className="px-4 py-2 text-xs text-[#64748B] hover:text-[#111111] cursor-pointer"
+            >
+              Cancel
+            </button>
+            <button
+              type="submit"
+              className="px-4 py-2 rounded bg-[#111111] text-white text-xs font-medium cursor-pointer"
+            >
+              Send to editors
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+  );
+}
+
+// ============================================================================
+// SUBCOMPONENT: METHODOLOGY & READ-ONLY PROVIDER SUBMISSION MODAL
+// ============================================================================
+function EditorialInfoModal({ mode, onClose, onSubmit }) {
+  const [company, setCompany] = useState('');
+  const [website, setWebsite] = useState('');
+  const [notes, setNotes] = useState('');
+
+  return (
+    <div className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4">
+      <div className="bg-white rounded-lg max-w-lg w-full border border-[#111111] shadow-xl overflow-hidden">
+        <div className="px-6 py-4 border-b border-[#E6E4DD] flex items-center justify-between">
+          <h3 className="font-serif-editorial text-2xl font-medium text-[#111111]">
+            {mode === 'methodology'
+              ? 'Our Methodology & Privacy Design'
+              : 'Submit or Update a Provider Listing'}
+          </h3>
+          <button onClick={onClose} className="text-[#64748B] hover:text-[#111111] cursor-pointer">
+            <X className="w-5 h-5" />
+          </button>
+        </div>
+
+        <div className="p-6 text-sm text-[#334155] space-y-4 leading-relaxed">
+          {mode === 'methodology' ? (
+            <>
+              <p>
+                MindZebra is an independent editorial directory built so patients and families can compare mental health companies before giving away personal contact information in ten separate onboarding funnels.
+              </p>
+              <div className="space-y-3 pt-2 border-t border-[#E6E4DD] text-xs">
+                <div>
+                  <strong className="text-[#111111] block">1. Editorial catalog control</strong>
+                  Public visitors have read-only access. Every clinical profile is verified against published state licensure footprints, care team credentials, and official payor documentation.
+                </div>
+                <div>
+                  <strong className="text-[#111111] block">2. Plain-English clinical roles</strong>
+                  We explicitly separate unlicensed coaching, licensed outpatient psychotherapy, MD/NP prescribing, and 9–12 hr/week Virtual IOP programs.
+                </div>
+                <div>
+                  <strong className="text-[#111111] block">3. Zero-PHI client-side privacy</strong>
+                  All pathway matching runs inside your browser memory. We never collect names, emails, member IDs, or log health selections to a database, and we run zero ad-network trackers.
+                </div>
+              </div>
+              <div className="pt-3 flex justify-end">
+                <button
+                  onClick={onClose}
+                  className="px-4 py-2 rounded bg-[#111111] text-white text-xs font-medium cursor-pointer"
+                >
+                  Close
+                </button>
+              </div>
+            </>
+          ) : (
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                onSubmit();
+              }}
+              className="space-y-3.5"
+            >
+              <p className="text-xs text-[#64748B]">
+                Submissions are queued for manual verification by MindZebra’s editorial team and never modify the live catalog automatically.
+              </p>
+              <div>
+                <label className="block text-xs font-medium text-[#111111] mb-1">
+                  Organization name *
+                </label>
+                <input
+                  required
+                  value={company}
+                  onChange={(e) => setCompany(e.target.value)}
+                  placeholder="e.g., Eleanor Health, Folx Health"
+                  className="w-full px-3 py-2 rounded border border-[#E6E4DD] text-sm"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-medium text-[#111111] mb-1">
+                  Official website *
+                </label>
+                <input
+                  required
+                  value={website}
+                  onChange={(e) => setWebsite(e.target.value)}
+                  placeholder="https://..."
+                  className="w-full px-3 py-2 rounded border border-[#E6E4DD] text-sm"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-medium text-[#111111] mb-1">
+                  Link to public insurance & state coverage page *
+                </label>
+                <textarea
+                  required
+                  rows={3}
+                  value={notes}
+                  onChange={(e) => setNotes(e.target.value)}
+                  placeholder="Include published payor list URL, age range, and clinical roles..."
+                  className="w-full px-3 py-2 rounded border border-[#E6E4DD] text-xs"
+                />
+              </div>
+              <div className="pt-2 flex justify-end gap-2">
+                <button
+                  type="button"
+                  onClick={onClose}
+                  className="px-4 py-2 text-xs text-[#64748B] hover:text-[#111111] cursor-pointer"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  className="px-4 py-2 rounded bg-[#111111] text-white text-xs font-medium cursor-pointer"
+                >
+                  Submit for verification
+                </button>
+              </div>
+            </form>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}
